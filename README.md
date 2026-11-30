@@ -307,3 +307,5 @@ Las formas de onda se revisarán en GTKWave y los testbenches incluirán comprob
 ### Evidencias de la contribución individual
 
 Cada integrante mantendrá identificables sus aportes mediante commits, archivos Verilog, testbenches y resultados de simulación. En la sustentación explicará la relación entre sus bloques, las señales de control y las pruebas realizadas.
+
+

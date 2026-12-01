@@ -265,101 +265,96 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 
 ### 12.1 Topología y roles
 
-La consola tiene 4 pantallas, cada una con su propia FPGA. El enlace SIO conecta **parejas fijas** de pantallas:
+La consola tiene 4 pantallas y cada una tiene su propia FPGA. El enlace SIO solo une parejas fijas:
 
 | Pareja | Maestra | Esclava |
 |---|---|---|
 | A | Pantalla 1 | Pantalla 2 |
 | B | Pantalla 3 | Pantalla 4 |
 
-- El rol de cada FPGA **se fija en hardware** con el parámetro `IS_MASTER` de `perip_sio.v` al sintetizar el bitstream de esa pantalla. El firmware no lo puede cambiar.
-- Cada maestra solo se comunica con su esclava. Una esclava no se puede unir a la partida de otra maestra, porque los enlaces son punto a punto, con cables dedicados por pareja.
-- Como el rol es fijo, es imposible que dos maestras manejen la misma línea SC. Tampoco hace falta pin de selección (CS) ni direccionamiento de esclavas.
-- En la maestra, el pin SC es siempre salida; en la esclava, siempre entrada. No se necesita lógica *tri-state*.
+- El rol de cada FPGA queda fijo en hardware con el parámetro `IS_MASTER` de `perip_sio.v`, que se define al sintetizar el bitstream de cada pantalla. Desde el firmware no se puede cambiar.
+- Cada maestra solo habla con su esclava. Una esclava no se puede unir a la partida de la otra maestra, porque cada pareja tiene su propio cable punto a punto.
+- Como el rol es fijo, nunca puede haber dos maestras manejando la misma línea SC, y tampoco hace falta pin de selección (CS).
+- En la maestra el pin SC siempre es salida y en la esclava siempre es entrada, así que no se necesita lógica *tri-state*.
 
 ### 12.2 Dirección base
 
-El mapa principal del curso ocupa `0x000000 – 0x4FFFFF` con 10 periféricos (`cs0`–`cs9`) y no incluye una ventana para el multijugador. La UART de `0x400000` es la de *debug*; por eso el enlace entre consolas se hace con un periférico propio (SIO) y no se reutiliza esa UART.
+El mapa de memoria del curso va de `0x000000` a `0x4FFFFF` con 10 periféricos (`cs0` a `cs9`) y no tiene una ventana para el multijugador. La UART de `0x400000` es la de *debug*, por eso no la usamos para conectar las consolas y hicimos un periférico propio (SIO).
 
-Proponemos la siguiente ventana, que debe aprobar el profesor y agregarse al decodificador del SoC como `cs10`:
+Usamos esta ventana (pendiente de confirmar), que se agrega al decodificador del SoC como `cs10`:
 
 | Rango | Periférico | Archivo RTL |
 |---|---|---|
 | `0x510000 – 0x51FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
 
-No se usa `0x500000` porque está reservada para el ejemplo `blink` de la plantilla. Cada FPGA tiene su propio SoC, así que en las cuatro el periférico está en la misma dirección y el firmware es el mismo. Lo único que cambia es el rol que reporta `STATUS.MASTER`.
+No usamos `0x500000` porque es la del ejemplo `blink` de la plantilla. Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las cuatro y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
 
 ### 12.3 Interfaz con el bus
 
-El periférico respeta el mismo contrato de puertos que los demás (`clk`, `rst`, `d_in[31:0]`, `cs`, `addr[3:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador del SoC genera `cs` y entrega en `addr` la dirección local. Solo se admiten accesos de 32 bits.
+El periférico usa los mismos puertos que los demás (`clk`, `rst`, `d_in[31:0]`, `cs`, `addr[3:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador del SoC genera `cs` y entrega en `addr` la dirección local. Solo se hacen accesos de 32 bits.
 
 ### 12.4 Tabla de registros
 
 | Dirección | Offset | Registro | Acceso | Bits |
 |---|---|---|---|---|
-| `0x0051_0000` | `0x00` | `CTRL` | W | `[0]` **START** (pulso): la maestra pide un intercambio; en la esclava se ignora. La petición queda guardada (`start_req`) hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` **ACK_RX** (pulso): el CPU ya leyó `RX_DATA`; baja `RX_PENDING` y `OVERRUN`. `[2]` **CLR_ERR** (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
-| `0x0051_0004` | `0x04` | `STATUS` | R | `[0]` **BUSY**: maestra: `start_req = 1` o la FSM no está en `IDLE` (se activa en el mismo ciclo en que se escribe `START`); esclava: la FSM está en `SHIFT` o `CHECK`. `[1]` **RX_PENDING**: hay una trama válida sin leer en `RX_DATA`. `[2]` **OVERRUN**: llegó una trama válida con `RX_PENDING = 1` (se guardó la más nueva). `[3]` **FRAME_ERR**: la última trama falló en cabecera, comando o checksum. `[4]` **TIMEOUT**: (esclava) SC se detuvo a mitad de trama. `[5]` **MASTER**: rol fijo de esta FPGA (1 = maestra, 0 = esclava). `[31:6]` en 0 |
-| `0x0051_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` **CMD**, `[15:8]` **DATO1**, `[7:0]` **DATO2**. `[31:24]` se ignoran. El hardware agrega la cabecera `0xAA` y el checksum |
-| `0x0051_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` **CMD**, `[15:8]` **DATO1**, `[7:0]` **DATO2** de la última trama válida. El checksum no se entrega |
+| `0x0051_0000` | `0x00` | `CTRL` | W | `[0]` START (pulso): la maestra pide un intercambio, en la esclava se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
+| `0x0051_0004` | `0x04` | `STATUS` | R | `[0]` BUSY: en la maestra vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en la esclava vale 1 si la FSM está en `SHIFT` o `CHECK`. `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclava) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestra, 0 = esclava). `[31:6]` en 0 |
+| `0x0051_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
+| `0x0051_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
 
-**Valores después de `rst`:** `STATUS = {MASTER = IS_MASTER, resto en 0}`, `TX_DATA = 0`, `RX_DATA = 0`. SC queda en reposo alto.
+Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `RX_DATA = 0` y SC queda en reposo alto.
 
-### 12.5 Relación con las señales internas del datapath
+### 12.5 Relación con las señales del datapath
 
 | Bit CSR | Señal interna | Módulo |
 |---|---|---|
-| `CTRL.START` | `start` (vía `start_req`, condición de `IDLE → LOAD` junto con `GAP_OK`) | `sio_ctrl.v` (FSM maestro) |
+| `CTRL.START` | `start` (por medio de `start_req`, junto con `GAP_OK` para pasar de `IDLE` a `LOAD`) | `sio_ctrl.v` |
 | `CTRL.ACK_RX` | `ack_rx` | `sio_rx.v` |
-| `STATUS.BUSY` | `busy` (`done` lo devuelve a 0 al pasar por `ACCEPT` o `ERROR`) | `sio_ctrl.v` |
+| `STATUS.BUSY` | `busy` (vuelve a 0 con `done` en `ACCEPT` o `ERROR`) | `sio_ctrl.v` |
 | `STATUS.RX_PENDING` | `rx_pending` (se activa con `COMMIT` / `rx_valid` en `ACCEPT`) | `sio_rx.v` |
 | `STATUS.OVERRUN` | `overrun` | `sio_rx.v` |
-| `STATUS.FRAME_ERR` | `frame_error` (estado `ERROR` del maestro / `ERROR/ABORT` del esclavo) | `sio_ctrl.v` |
+| `STATUS.FRAME_ERR` | `frame_error` (estado `ERROR` del maestro y `ERROR/ABORT` del esclavo) | `sio_ctrl.v` |
 | `STATUS.TIMEOUT` | `TIMEOUT` | `sio_timing.v` |
-| `STATUS.MASTER` | parámetro `IS_MASTER` (elige FSM maestro o esclavo y la dirección del pin SC) | `perip_sio.v` → `sio_top.v` |
-| `TX_DATA` | registro de retención que se copia al PISO en `LOAD` (maestro) / `READY` (esclavo) | `sio_tx.v` |
+| `STATUS.MASTER` | parámetro `IS_MASTER` (elige la FSM y la dirección del pin SC) | `perip_sio.v` → `sio_top.v` |
+| `TX_DATA` | registro que se copia al registro de desplazamiento en `LOAD` (maestro) o `READY` (esclavo) | `sio_tx.v` |
 | `RX_DATA` | `rx_frame` (`RX_FRAME` en el datapath) | `sio_rx.v` |
 
-### 12.6 Trama en el cable
+### 12.6 Trama
 
-40 bits, MSB primero: `0xAA | CMD | DATO1 | DATO2 | CHK`, con `CHK = CMD ^ DATO1 ^ DATO2`.
+32 bits (4 bytes), MSB primero: `0xAA | CMD | DATO1 | DATO2`. El contador de `sio_count.v` va de 0 a 31 y `LAST` se activa en el bit 31.
 
-La trama se alinea por el GAP (SC en reposo alto) y el contador de 40 bits, no buscando `0xAA`; por eso un dato que valga `0xAA` no se confunde con la cabecera.
+Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después del GAP (SC quieto en alto) y se cuentan exactamente 32 bits, entonces la cabecera se reconoce por su posición. Por eso, si un dato vale `0xAA` (por ejemplo una coordenada en 170), no se confunde con la cabecera.
 
-Cambios que esto implica en los diagramas (FSM, flujo de señales y datapath):
-- `sio_count.v`: `count[5:0]`, de 0 a 39; `LAST` se compara con 39 (antes 31).
-- Estado `CHECK` de maestro y esclavo: evaluar `CAB_OK`, `CMD_OK` **y `CHK_OK`**.
-- `tx_frame` / `RX_WORK` / `RX_FRAME`: 40 bits en el cable; `RX_FRAME` entrega 32 al CPU.
+### 12.7 Casos de error
 
-### 12.7 Comportamiento y casos de error
-
-| Condición | Comportamiento |
+| Caso | Qué pasa |
 |---|---|
 | `START` en la esclava | se ignora |
-| `START` con `GAP_OK = 0` | queda en espera (`start_req`); la trama inicia apenas `GAP_OK = 1` |
+| `START` con `GAP_OK = 0` | queda en espera (`start_req`) y la trama arranca cuando `GAP_OK = 1` |
 | `START` con `BUSY = 1` | se ignora |
-| Escritura en `TX_DATA` con `BUSY = 1` | se guarda para la **siguiente** trama; la trama en curso no cambia |
-| Trama con cabecera, comando o checksum inválidos | se descarta, `RX_DATA` conserva la anterior, `FRAME_ERR = 1` |
+| Escribir `TX_DATA` con `BUSY = 1` | se usa en la siguiente trama, la que está en curso no cambia |
+| Trama con cabecera o comando inválido | se descarta, `RX_DATA` conserva la anterior y `FRAME_ERR = 1` |
 | Trama válida con `RX_PENDING = 1` | `RX_DATA` se reemplaza por la nueva y `OVERRUN = 1` |
-| (Esclava) SC se detiene a mitad de trama | se descarta lo recibido, `TIMEOUT = 1`, la FSM vuelve a `SYNC` |
-| (Maestra) cable desconectado | SI queda en alto por el *pull-up*; se recibe `0xFF…`, falla la cabecera y `FRAME_ERR = 1` |
+| (Esclava) SC se detiene a mitad de trama | se descarta lo recibido, `TIMEOUT = 1` y la FSM vuelve a `SYNC` |
+| (Maestra) cable desconectado | SI queda en alto por el *pull-up*, llega `0xFF` en la cabecera y `FRAME_ERR = 1` |
 
-`FRAME_ERR` y `TIMEOUT` quedan en 1 hasta escribir `CLR_ERR`. `RX_PENDING` y `OVERRUN` se borran con `ACK_RX`.
+`FRAME_ERR` y `TIMEOUT` se quedan en 1 hasta escribir `CLR_ERR`. `RX_PENDING` y `OVERRUN` se borran con `ACK_RX`.
 
-### 12.8 Uso desde C (una vez por frame, durante VBLANK)
+### 12.8 Uso desde C
 
-El mismo firmware corre en las cuatro pantallas. Al arrancar lee `STATUS.MASTER` para saber qué papel le toca.
+Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las cuatro pantallas y al arrancar lee `STATUS.MASTER` para saber si es maestra o esclava.
 
-**Conexión (handshake, como en el diagrama de flujo general):** antes de jugar, las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` / `0xEE`. La maestra repite el intercambio hasta recibir esa respuesta ("Conexión establecida") o hasta agotar los intentos ("Error / Desconexión"). Lo hace `sio_handshake()` del driver.
+Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del controlador multijugador de Red): las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` y `0xEE`. La maestra repite el intercambio hasta recibir la respuesta (conexión establecida) o hasta agotar los intentos (error / desconexión). Esto lo hace `sio_handshake()`.
 
 **Maestra:**
 1. Escribir `TX_DATA` con el comando y los datos.
 2. Escribir `CTRL = START`.
-3. Esperar a que `STATUS.BUSY = 0` (40 bits a 100 kHz ≈ 0,4 ms).
-4. Si `STATUS.RX_PENDING = 1`: leer `RX_DATA` y escribir `CTRL = ACK_RX`.
+3. Esperar a que `STATUS.BUSY = 0` (32 bits a 100 kHz son unos 0,32 ms).
+4. Si `STATUS.RX_PENDING = 1`, leer `RX_DATA` y escribir `CTRL = ACK_RX`.
 
 **Esclava:**
-1. Mantener `TX_DATA` actualizado con su estado (se envía en la próxima trama que inicie la maestra).
-2. Si `STATUS.RX_PENDING = 1`: leer `RX_DATA` y escribir `CTRL = ACK_RX`.
+1. Mantener `TX_DATA` actualizado con su estado, que se envía en la siguiente trama que inicie la maestra.
+2. Si `STATUS.RX_PENDING = 1`, leer `RX_DATA` y escribir `CTRL = ACK_RX`.
 
 El driver está en `cores/sio/firmware/sio.h` y `cores/sio/firmware/sio.c`.
 

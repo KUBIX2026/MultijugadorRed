@@ -216,14 +216,11 @@ Ciclo 5: M3 ↔ S3
 Ciclo 6: M2 ↔ S2
 Ciclo 7: M1 ↔ S1
 Ciclo 8: M0 ↔ S0
+```
 
-
-
+El ejemplo muestra un byte, pero en nuestro diseño el mismo procedimiento se repite para los 32 bits de la trama (ciclos 1 a 32).
 
 <img width="946" height="142" alt="image" src="https://github.com/user-attachments/assets/a2a970bb-6578-4d49-9133-a6ee20b7013d" />
-
-
-```
 
 ## Diagrama de flujo del controlador multijugador de Red 
 Se desceribe el funcionamiento del sistema de comunicación multijugador implementado entre dos FPGA mediante un protocolo SIO síncrono con arquitectura Maestro–Esclavo. El propósito del controlador es permitir el intercambio de información asociada al estado del juego entre dos consolas con pantallas independientes, manteniendo la sincronización de los jugadores durante la ejecución del videojuego.
@@ -240,14 +237,14 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 
 ### 8.1 Equipo de `software_juegos`
 *   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola Maestra tiene que estar pidiendo datos (haciendo *polling*), mientras que la Esclava solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
-*   **Solución:** Les vamos a entregar una librería en C (un archivo `.h`) con funciones de alto nivel ya listas (ej. `sincronizar_multijugador()`). La idea es que ellos solo llamen a esa función en su ciclo principal y nuestra librería se encargue por debajo de saber quién es el Maestro y quién el Esclavo, entregándoles las variables de las coordenadas ya listas para usar.
+*   *   **Solución:** Les vamos a entregar una librería en C (`sio.h` y `sio.c`) con funciones ya listas (`sio_handshake()`, `sio_enviar()`, `sio_intercambio()`, `sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es Maestra o Esclava (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
 
 ### 8.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
 *   **Dificultad:** Nuestro módulo SIO es el puente que manda los botones presionados o las posiciones del mouse al otro jugador. Si el grupo de NES o teclado decide cambiar el orden de los datos (por ejemplo, que el botón "A" ya no es el bit 0 sino el bit 2), la consola rival va a interpretar comandos erróneos y arruinará la partida.
 *   **Solución:** Vamos a definir un "Contrato de Datos" estricto. Acordaremos un mapa de bits fijo e inamovible para el Byte 3 y Byte 4 de nuestra trama. Nuestro módulo SIO no va a procesar qué botón se oprimió, solo tomará el registro en crudo que ellos nos pasen desde su hardware y lo mandaremos al otro lado de forma transparente.
 
 ### 8.3 Equipos visuales (`Display-Driver`, `MAX7219-`)
-*   **Dificultad:** El protocolo SIO detiene al procesador mientras genera los 8 pulsos de reloj del intercambio. Si esta pequeña pausa ocurre justo en el momento en que la FPGA está dibujando la pantalla o la matriz LED, se pueden generar parpadeos (*flickering*) o cortes en la imagen (*tearing*).
+*   **Dificultad:** El protocolo SIO detiene al procesador mientras genera los 32 pulsos de reloj del intercambio. Si esta pequeña pausa ocurre justo en el momento en que la FPGA está dibujando la pantalla o la matriz LED, se pueden generar parpadeos (*flickering*) o cortes en la imagen (*tearing*).
 *   **Solución:** Coordinaremos con ellos y con los de software para que la función de actualizar el multijugador se llame exclusivamente durante el *Vertical Blanking* (VBLANK). Este es el milisegundo exacto en el que la pantalla termina de dibujar un cuadro y el sistema está inactivo, evitando así cualquier interrupción visual.
 
 ### 8.4 Equipo de `UART` y otros protocolos (`I2C_Master`, `spi_flash_ctrl`)
@@ -366,7 +363,7 @@ El driver está en `cores/sio/firmware/sio.h` y `cores/sio/firmware/sio.c`.
 * Escribir el código en Verilog para el divisor de reloj en el Maestro, tomando el reloj base de la tarjeta para sacar una señal `SC` estable (por ejemplo, a unos 100 kHz).
 * Diseñar la máquina de estados del Shift Register para que cuadre exactamente con las subidas y bajadas del reloj.
 * Armar el `while(1)` en el firmware de el Maestro para que haga el *polling* de el Esclavo en cada ciclo del juego.
-* Hacer un *Testbench* en GTKWave conectando un Maestro y un Esclavo simulados. Hay que verificar que los 8 ciclos de reloj se cumplan perfecto y la línea quede estable antes d
+* Hacer un *Testbench* en GTKWave conectando un Maestro y un Esclavo simulados. Hay que verificar que los 32 ciclos de reloj se cumplan perfecto y la línea quede estable antes de probarlo físicamente en las placas.
 
 
 ---

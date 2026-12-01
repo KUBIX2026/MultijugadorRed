@@ -261,19 +261,119 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 <img width="1602" height="1064" alt="imagen" src="https://github.com/user-attachments/assets/3c9cd2b3-d701-4f2d-9cb3-d2b7fbab30d6" />
 
 
+## 12. Registros CSR (mapa de memoria)
 
-## 12. Pendientes técnicos
+### 12.1 Topología y roles
+
+La consola tiene 4 pantallas, cada una con su propia FPGA. El enlace SIO conecta **parejas fijas** de pantallas:
+
+| Pareja | Maestra | Esclava |
+|---|---|---|
+| A | Pantalla 1 | Pantalla 2 |
+| B | Pantalla 3 | Pantalla 4 |
+
+- El rol de cada FPGA **se fija en hardware** con el parámetro `IS_MASTER` de `perip_sio.v` al sintetizar el bitstream de esa pantalla. El firmware no lo puede cambiar.
+- Cada maestra solo se comunica con su esclava. Una esclava no se puede unir a la partida de otra maestra, porque los enlaces son punto a punto, con cables dedicados por pareja.
+- Como el rol es fijo, es imposible que dos maestras manejen la misma línea SC. Tampoco hace falta pin de selección (CS) ni direccionamiento de esclavas.
+- En la maestra, el pin SC es siempre salida; en la esclava, siempre entrada. No se necesita lógica *tri-state*.
+
+### 12.2 Dirección base
+
+El mapa principal del curso ocupa `0x000000 – 0x4FFFFF` con 10 periféricos (`cs0`–`cs9`) y no incluye una ventana para el multijugador. La UART de `0x400000` es la de *debug*; por eso el enlace entre consolas se hace con un periférico propio (SIO) y no se reutiliza esa UART.
+
+Proponemos la siguiente ventana, que debe aprobar el profesor y agregarse al decodificador del SoC como `cs10`:
+
+| Rango | Periférico | Archivo RTL |
+|---|---|---|
+| `0x510000 – 0x51FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
+
+No se usa `0x500000` porque está reservada para el ejemplo `blink` de la plantilla. Cada FPGA tiene su propio SoC, así que en las cuatro el periférico está en la misma dirección y el firmware es el mismo. Lo único que cambia es el rol que reporta `STATUS.MASTER`.
+
+### 12.3 Interfaz con el bus
+
+El periférico respeta el mismo contrato de puertos que los demás (`clk`, `rst`, `d_in[31:0]`, `cs`, `addr[3:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador del SoC genera `cs` y entrega en `addr` la dirección local. Solo se admiten accesos de 32 bits.
+
+### 12.4 Tabla de registros
+
+| Dirección | Offset | Registro | Acceso | Bits |
+|---|---|---|---|---|
+| `0x0051_0000` | `0x00` | `CTRL` | W | `[0]` **START** (pulso): la maestra pide un intercambio; en la esclava se ignora. La petición queda guardada (`start_req`) hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` **ACK_RX** (pulso): el CPU ya leyó `RX_DATA`; baja `RX_PENDING` y `OVERRUN`. `[2]` **CLR_ERR** (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
+| `0x0051_0004` | `0x04` | `STATUS` | R | `[0]` **BUSY**: maestra: `start_req = 1` o la FSM no está en `IDLE` (se activa en el mismo ciclo en que se escribe `START`); esclava: la FSM está en `SHIFT` o `CHECK`. `[1]` **RX_PENDING**: hay una trama válida sin leer en `RX_DATA`. `[2]` **OVERRUN**: llegó una trama válida con `RX_PENDING = 1` (se guardó la más nueva). `[3]` **FRAME_ERR**: la última trama falló en cabecera, comando o checksum. `[4]` **TIMEOUT**: (esclava) SC se detuvo a mitad de trama. `[5]` **MASTER**: rol fijo de esta FPGA (1 = maestra, 0 = esclava). `[31:6]` en 0 |
+| `0x0051_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` **CMD**, `[15:8]` **DATO1**, `[7:0]` **DATO2**. `[31:24]` se ignoran. El hardware agrega la cabecera `0xAA` y el checksum |
+| `0x0051_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` **CMD**, `[15:8]` **DATO1**, `[7:0]` **DATO2** de la última trama válida. El checksum no se entrega |
+
+**Valores después de `rst`:** `STATUS = {MASTER = IS_MASTER, resto en 0}`, `TX_DATA = 0`, `RX_DATA = 0`. SC queda en reposo alto.
+
+### 12.5 Relación con las señales internas del datapath
+
+| Bit CSR | Señal interna | Módulo |
+|---|---|---|
+| `CTRL.START` | `start` (vía `start_req`, condición de `IDLE → LOAD` junto con `GAP_OK`) | `sio_ctrl.v` (FSM maestro) |
+| `CTRL.ACK_RX` | `ack_rx` | `sio_rx.v` |
+| `STATUS.BUSY` | `busy` (`done` lo devuelve a 0 al pasar por `ACCEPT` o `ERROR`) | `sio_ctrl.v` |
+| `STATUS.RX_PENDING` | `rx_pending` (se activa con `COMMIT` / `rx_valid` en `ACCEPT`) | `sio_rx.v` |
+| `STATUS.OVERRUN` | `overrun` | `sio_rx.v` |
+| `STATUS.FRAME_ERR` | `frame_error` (estado `ERROR` del maestro / `ERROR/ABORT` del esclavo) | `sio_ctrl.v` |
+| `STATUS.TIMEOUT` | `TIMEOUT` | `sio_timing.v` |
+| `STATUS.MASTER` | parámetro `IS_MASTER` (elige FSM maestro o esclavo y la dirección del pin SC) | `perip_sio.v` → `sio_top.v` |
+| `TX_DATA` | registro de retención que se copia al PISO en `LOAD` (maestro) / `READY` (esclavo) | `sio_tx.v` |
+| `RX_DATA` | `rx_frame` (`RX_FRAME` en el datapath) | `sio_rx.v` |
+
+### 12.6 Trama en el cable
+
+40 bits, MSB primero: `0xAA | CMD | DATO1 | DATO2 | CHK`, con `CHK = CMD ^ DATO1 ^ DATO2`.
+
+La trama se alinea por el GAP (SC en reposo alto) y el contador de 40 bits, no buscando `0xAA`; por eso un dato que valga `0xAA` no se confunde con la cabecera.
+
+Cambios que esto implica en los diagramas (FSM, flujo de señales y datapath):
+- `sio_count.v`: `count[5:0]`, de 0 a 39; `LAST` se compara con 39 (antes 31).
+- Estado `CHECK` de maestro y esclavo: evaluar `CAB_OK`, `CMD_OK` **y `CHK_OK`**.
+- `tx_frame` / `RX_WORK` / `RX_FRAME`: 40 bits en el cable; `RX_FRAME` entrega 32 al CPU.
+
+### 12.7 Comportamiento y casos de error
+
+| Condición | Comportamiento |
+|---|---|
+| `START` en la esclava | se ignora |
+| `START` con `GAP_OK = 0` | queda en espera (`start_req`); la trama inicia apenas `GAP_OK = 1` |
+| `START` con `BUSY = 1` | se ignora |
+| Escritura en `TX_DATA` con `BUSY = 1` | se guarda para la **siguiente** trama; la trama en curso no cambia |
+| Trama con cabecera, comando o checksum inválidos | se descarta, `RX_DATA` conserva la anterior, `FRAME_ERR = 1` |
+| Trama válida con `RX_PENDING = 1` | `RX_DATA` se reemplaza por la nueva y `OVERRUN = 1` |
+| (Esclava) SC se detiene a mitad de trama | se descarta lo recibido, `TIMEOUT = 1`, la FSM vuelve a `SYNC` |
+| (Maestra) cable desconectado | SI queda en alto por el *pull-up*; se recibe `0xFF…`, falla la cabecera y `FRAME_ERR = 1` |
+
+`FRAME_ERR` y `TIMEOUT` quedan en 1 hasta escribir `CLR_ERR`. `RX_PENDING` y `OVERRUN` se borran con `ACK_RX`.
+
+### 12.8 Uso desde C (una vez por frame, durante VBLANK)
+
+El mismo firmware corre en las cuatro pantallas. Al arrancar lee `STATUS.MASTER` para saber qué papel le toca.
+
+**Conexión (handshake, como en el diagrama de flujo general):** antes de jugar, las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` / `0xEE`. La maestra repite el intercambio hasta recibir esa respuesta ("Conexión establecida") o hasta agotar los intentos ("Error / Desconexión"). Lo hace `sio_handshake()` del driver.
+
+**Maestra:**
+1. Escribir `TX_DATA` con el comando y los datos.
+2. Escribir `CTRL = START`.
+3. Esperar a que `STATUS.BUSY = 0` (40 bits a 100 kHz ≈ 0,4 ms).
+4. Si `STATUS.RX_PENDING = 1`: leer `RX_DATA` y escribir `CTRL = ACK_RX`.
+
+**Esclava:**
+1. Mantener `TX_DATA` actualizado con su estado (se envía en la próxima trama que inicie la maestra).
+2. Si `STATUS.RX_PENDING = 1`: leer `RX_DATA` y escribir `CTRL = ACK_RX`.
+
+El driver está en `cores/sio/firmware/sio.h` y `cores/sio/firmware/sio.c`.
+
+## 13. Pendientes técnicos
 
 * Revisar los requerimientos del juego final para ver si nos alcanzan 8 bits por coordenada, o si toca ajustar el tamaño de la trama.
 * Escribir el código en Verilog para el divisor de reloj en el Maestro, tomando el reloj base de la tarjeta para sacar una señal `SC` estable (por ejemplo, a unos 100 kHz).
 * Diseñar la máquina de estados del Shift Register para que cuadre exactamente con las subidas y bajadas del reloj.
-* Mapear las direcciones de memoria en el procesador para poder leer y escribir los datos desde C.
 * Armar el `while(1)` en el firmware de el Maestro para que haga el *polling* de el Esclavo en cada ciclo del juego.
 * Hacer un *Testbench* en GTKWave conectando un Maestro y un Esclavo simulados. Hay que verificar que los 8 ciclos de reloj se cumplan perfecto y la línea quede estable antes d
 
 
 ---
-## 13. Propuesta de distribución de tareas
+## 14. Propuesta de distribución de tareas
 
 Se propone distribuir el desarrollo entre los cuatro integrantes a partir del datapath y de la máquina de estados acordados. Cada responsable implementará su parte en Verilog, documentará las señales utilizadas y verificará su funcionamiento mediante testbenches.
 

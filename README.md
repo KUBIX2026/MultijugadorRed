@@ -30,28 +30,30 @@ Para que ninguno de los dos jugadores tenga ventaja de latencia, la comunicació
 
 ### 2.2 Funcionamiento: El Shift Register
 
-Lo más importante aquí para el diseño en hardware (Verilog) es que no vamos a armar un transmisor asíncrono complejo. En el fondo, esto es simplemente un **Registro de Desplazamiento (Shift Register) de 8 bits** instanciado en cada placa, funcionando como un espejo.
+Lo más importante aquí para el diseño en hardware (Verilog) es que no vamos a armar un transmisor asíncrono complejo. En el fondo, esto es un **Registro de Desplazamiento (Shift Register) de 32 bits** en cada placa, funcionando como un espejo: el de transmisión (`sio_tx.v`) y el de recepción (`sio_rx.v`).
 
 El intercambio se hace como un trueque simultáneo:
-1. El procesador de cada FPGA carga el byte que quiere mandar en su registro.
-2. La FPGA Maestra arranca la transmisión generando exactamente 8 pulsos por el cable de reloj `SC`.
-3. En cada **bajada** del reloj, las dos FPGAs sacan un bit por `SO`.
+1. El procesador de cada FPGA escribe en `TX_DATA` el comando y los dos datos que quiere mandar. El hardware le agrega la cabecera `0xAA` y arma la trama de 32 bits.
+2. La FPGA Maestra arranca la transmisión generando exactamente **32 pulsos** por el cable de reloj `SC`.
+3. En cada **bajada** del reloj, las dos FPGAs sacan un bit por `SO`, empezando por el más significativo.
 4. En cada **subida** del reloj, las dos FPGAs leen lo que haya en `SI` y lo guardan.
-5. Cuando se acaban los 8 pulsos, el reloj se detiene. En ese momento, ya se intercambió un byte completo entre las dos consolas.
-
+5. Cuando se acaban los 32 pulsos, el reloj se detiene. En ese momento ya se intercambió la trama completa entre las dos consolas, y el hardware revisa la cabecera y el comando antes de dejarla en `RX_DATA`.
 
 
 ## 3. Estructura de la Trama (Payload)
 
-Como el hardware intercambia de a 1 byte (8 bits) a la vez, desde el código en C vamos a agrupar la información del juego en paquetes fijos de **4 bytes**. La Maestra mandará a activar el hardware 4 veces seguidas por cada actualización de pantalla. Ojo: por aquí no mandamos gráficos, solo posiciones y variables de estado para no saturar la conexión.
+La información del juego se manda en tramas fijas de **4 bytes (32 bits)**. El hardware intercambia la trama completa de una sola vez, así que la Maestra solo activa el hardware **una vez por cada actualización de pantalla** (un solo `START`). Ojo: por aquí no mandamos gráficos, solo posiciones y variables de estado para no saturar la conexión.
 
 | Byte | Función | Descripción | Ejemplo (Hex) |
 | :--- | :--- | :--- | :--- |
-| **1** | Cabecera (Start) | Byte fijo para saber que empieza un paquete válido. | `0xAA` |
+| **1** | Cabecera (Start) | Byte fijo que pone el hardware para saber que el paquete es válido. | `0xAA` |
 | **2** | Comando / ID | Indica de qué es el dato (jugador, pelota, pausa, etc.). | `0x01` |
-| **3** | Dato 1 | Primer parámetro (ej. Coordenada X, o un botón presionado). | `0x2F` |
-| **4** | Dato 2 | Segundo parámetro (ej. Coordenada Y, o estado). | `0x78` |
+| **3** | Dato 1 | Primer parámetro (ej. Coordenada Y, o un botón presionado). | `0x2F` |
+| **4** | Dato 2 | Segundo parámetro (ej. puntaje, o estado). | `0x78` |
 
+A 100 kHz, los 32 bits tardan unos 0,32 ms, que cabe de sobra en un frame de 16,6 ms.
+
+Para evitar que los objetos salten por la pantalla si un dato llega mal, el hardware (`sio_rx.v`) revisa la cabecera y el comando. Si alguno no es válido, descarta la trama, conserva la anterior en `RX_DATA` y activa `FRAME_ERR` (ver sección 12).
 
 
 ## 4. Comandos y la solución al "Polling"

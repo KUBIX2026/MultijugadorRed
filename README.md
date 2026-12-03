@@ -73,7 +73,7 @@ En el Byte 2 usaremos estos comandos básicos:
 
 La siguiente tabla resume los comandos definidos para el intercambio de información entre la FPGA Maestra y la FPGA Esclava, incluyendo la función de cada comando, los datos transportados y el sentido principal de la comunicación.
 
-![Comandos de comunicación para el juego Pong](imagenes/Comandos_pong.png)
+![Comandos de comunicación para el juego Pong](imagenes/imagenes1Comandos1_pong.png)
 
 **Figura 2.** Comandos de comunicación para el juego Pong entre la Maestra y la Esclava.
 

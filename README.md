@@ -257,7 +257,7 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 ![Texto alternativo](imagenes/FMS_Esclavo.png)
 
  *  ## 11.Maquina de estados
-<img width="1602" height="1064" alt="imagen" src="https://github.com/user-attachments/assets/3c9cd2b3-d701-4f2d-9cb3-d2b7fbab30d6" />
+
 
 
 ## 12. Registros CSR (mapa de memoria)

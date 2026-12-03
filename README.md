@@ -228,7 +228,7 @@ Se desceribe el funcionamiento del sistema de comunicación multijugador impleme
 
 
 ### 7. DATAPATH
-<img width="1978" height="1305" alt="imagen" src="https://github.com/user-attachments/assets/ad1e7e9f-b01e-40fc-808a-cffe1ed3388a" />
+
 
   
 ## 8. Coordinación e Impacto en otros módulos

@@ -7,7 +7,7 @@ Módulo de comunicación síncrona Maestro-Esclavo basado en el protocolo SIO (S
 
 Definir cómo se van a comunicar las dos FPGAs para el modo multijugador. 
 
-La idea es usar una arquitectura parecida al Cable Link de las consolas clásicas (como la Game Boy). Es un esquema **Maestro - Esclavo**, donde una consola (la Maestra) genera el reloj y controla los tiempos, mientras que la otra (la Esclava) simplemente responde. Todo esto para lograr que los datos de los controles y posiciones pasen de una placa a otra en tiempo real a 60 FPS, sin que los jugadores sientan *lag*.
+La idea es usar una arquitectura parecida al Cable Link de las consolas clásicas (como la Game Boy). Es un esquema **Maestro - Esclavo**, donde una consola (el maestro) genera el reloj y controla los tiempos, mientras que la otra (el esclavo) simplemente responde. Todo esto para lograr que los datos de los controles y posiciones pasen de una placa a otra en tiempo real a 60 FPS, sin que los jugadores sientan *lag*.
 
 ## 2. Comunicación mediante SIO (Serial I/O)
 
@@ -15,18 +15,18 @@ La idea es usar una arquitectura parecida al Cable Link de las consolas clásica
 
 Para este módulo vamos a implementar un protocolo SIO síncrono. Como es una conexión directa de placa a placa, simplificamos el cableado a solo cuatro líneas entre los pines de expansión:
 
-* **SC (Serial Clock):** Es el reloj. Solo lo genera la FPGA Maestra.
+* **SC (Serial Clock):** Es el reloj. Solo lo genera la FPGA del maestro.
 * **SO (Serial Out):** Por aquí salen los datos.
 * **SI (Serial In):** Por aquí entran los datos.
 * **GND:** Tierra común (indispensable para que ambas placas tengan la misma referencia de voltaje y no haya ruido).
 
-La conexión va cruzada: el pin `SO` de la Maestra se conecta al `SI` de la Esclava, y el `SO` de la Esclava va al `SI` de la Maestra. La señal del reloj `SC` solo viaja en un sentido (Maestra → Esclava).
+La conexión va cruzada: el pin `SO` del maestro se conecta al `SI` del esclavo, y el `SO` del esclavo va al `SI` del maestro. La señal del reloj `SC` solo viaja en un sentido (maestro → esclavo).
 
 **Figura 1. Conexión física entre las consolas.**
 
 ![Conexión física entre las consolas](imagenes/asd.png)
 
-Para que ninguno de los dos jugadores tenga ventaja de latencia, la comunicación es **full-duplex síncrona** (ambos mandan y reciben al mismo tiempo).
+La comunicación es **full-duplex síncrona**: en cada trama los dos mandan y reciben al mismo tiempo. Eso no quiere decir que no haya diferencia de latencia. El esclavo no puede iniciar la transmisión, entonces responde con lo que tenía cargado en `TX_DATA` antes de que llegara la trama. Por eso el maestro ve el estado del esclavo con **un frame de retraso** (unos 16,6 ms a 60 FPS). Como los dos juegan a la misma velocidad de cuadro, ese retraso es pequeño, pero existe y el maestro tiene esa ventaja.
 
 ### 2.2 Funcionamiento: El Shift Register
 
@@ -34,7 +34,7 @@ Lo más importante aquí para el diseño en hardware (Verilog) es que no vamos a
 
 El intercambio se hace como un trueque simultáneo:
 1. El procesador de cada FPGA escribe en `TX_DATA` el comando y los dos datos que quiere mandar. El hardware le agrega la cabecera `0xAA` y arma la trama de 32 bits.
-2. La FPGA Maestra arranca la transmisión generando exactamente **32 pulsos** por el cable de reloj `SC`.
+2. La FPGA del maestro arranca la transmisión generando exactamente **32 pulsos** por el cable de reloj `SC`.
 3. En cada **bajada** del reloj, las dos FPGAs sacan un bit por `SO`, empezando por el más significativo.
 4. En cada **subida** del reloj, las dos FPGAs leen lo que haya en `SI` y lo guardan.
 5. Cuando se acaban los 32 pulsos, el reloj se detiene. En ese momento ya se intercambió la trama completa entre las dos consolas, y el hardware revisa la cabecera y el comando antes de dejarla en `RX_DATA`.
@@ -42,7 +42,7 @@ El intercambio se hace como un trueque simultáneo:
 
 ## 3. Estructura de la Trama (Payload)
 
-La información del juego se manda en tramas fijas de **4 bytes (32 bits)**. El hardware intercambia la trama completa de una sola vez, así que la Maestra solo activa el hardware **una vez por cada actualización de pantalla** (un solo `START`). Ojo: por aquí no mandamos gráficos, solo posiciones y variables de estado para no saturar la conexión.
+La información del juego se manda en tramas fijas de **4 bytes (32 bits)**. El hardware intercambia la trama completa de una sola vez, así que el maestro solo activa el hardware **una vez por cada actualización de pantalla** (un solo `START`). Ojo: por aquí no mandamos gráficos, solo posiciones y variables de estado para no saturar la conexión.
 
 | Byte | Función | Descripción | Ejemplo (Hex) |
 | :--- | :--- | :--- | :--- |
@@ -58,9 +58,9 @@ Para evitar que los objetos salten por la pantalla si un dato llega mal, el hard
 
 ## 4. Comandos y la solución al "Polling"
 
-El mayor reto de usar Maestro-Esclavo es que la FPGA del Jugador 2 (Esclava) no puede avisar por sí sola cuando oprimen un botón, porque no tiene control del reloj para iniciar la transmisión.
+El mayor reto de usar Maestro-Esclavo es que la FPGA del Jugador 2 (esclavo) no puede avisar por sí sola cuando oprimen un botón, porque no tiene control del reloj para iniciar la transmisión.
 
-Para resolver esto sin que el Jugador 2 sienta *lag*, la Maestra va a hacer *polling* (sondeo continuo). Unas 60 veces por segundo, antes de dibujar cada frame, la Maestra le envía un comando a la Esclava solo para forzarla a devolver el estado de sus botones y coordenadas. 
+Para resolver esto sin que el Jugador 2 sienta *lag*, el maestro va a hacer *polling* (sondeo continuo). Unas 60 veces por segundo, antes de dibujar cada frame, el maestro le envía un comando al esclavo solo para forzarla a devolver el estado de sus botones y coordenadas. 
 
 En el Byte 2 usaremos estos comandos básicos:
 * **`0x01`:** Posición o estado del Jugador Local.
@@ -237,7 +237,7 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 
 ### 8.1 Equipo de `software_juegos`
 *   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola Maestra tiene que estar pidiendo datos (haciendo *polling*), mientras que la Esclava solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
-*   *   **Solución:** Les vamos a entregar una librería en C (`sio.h` y `sio.c`) con funciones ya listas (`sio_handshake()`, `sio_enviar()`, `sio_intercambio()`, `sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es Maestra o Esclava (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
+*   **Solución:** Les vamos a entregar una librería en C (`sio.h` y `sio.c`) con funciones ya listas (`sio_handshake()`, `sio_enviar()`, `sio_intercambio()`, `sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es maestro o esclavo (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
 
 ### 8.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
 *   **Dificultad:** Nuestro módulo SIO es el puente que manda los botones presionados o las posiciones del mouse al otro jugador. Si el grupo de NES o teclado decide cambiar el orden de los datos (por ejemplo, que el botón "A" ya no es el bit 0 sino el bit 2), la consola rival va a interpretar comandos erróneos y arruinará la partida.
@@ -264,42 +264,35 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 
 ### 12.1 Topología y roles
 
-La consola tiene 4 pantallas y cada una tiene su propia FPGA. El enlace SIO solo une parejas fijas:
+Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el esclavo.
 
-| Pareja | Maestra | Esclava |
-|---|---|---|
-| A | Pantalla 1 | Pantalla 2 |
-| B | Pantalla 3 | Pantalla 4 |
-
-- El rol de cada FPGA queda fijo en hardware con el parámetro `IS_MASTER` de `perip_sio.v`, que se define al sintetizar el bitstream de cada pantalla. Desde el firmware no se puede cambiar.
-- Cada maestra solo habla con su esclava. Una esclava no se puede unir a la partida de la otra maestra, porque cada pareja tiene su propio cable punto a punto.
-- Como el rol es fijo, nunca puede haber dos maestras manejando la misma línea SC, y tampoco hace falta pin de selección (CS).
-- En la maestra el pin SC siempre es salida y en la esclava siempre es entrada, así que no se necesita lógica *tri-state*.
+- El rol de cada FPGA queda fijo en hardware con el parámetro `IS_MASTER` de `perip_sio.v`, que se define al sintetizar el bitstream de cada FPGA. Desde el firmware no se puede cambiar.
+- Cada maestro solo habla con su esclavo, porque cada pareja tiene su propio cable punto a punto.
+- Como el rol es fijo, nunca puede haber dos maestros manejando la misma línea SC, y tampoco hace falta pin de selección (CS).
+- En el maestro el pin SC siempre es salida y en el esclavo siempre es entrada, así que no se necesita lógica *tri-state*.
 
 ### 12.2 Dirección base
 
-El mapa de memoria del curso va de `0x000000` a `0x4FFFFF` con 10 periféricos (`cs0` a `cs9`) y no tiene una ventana para el multijugador. La UART de `0x400000` es la de *debug*, por eso no la usamos para conectar las consolas y hicimos un periférico propio (SIO).
-
-Usamos esta ventana (pendiente de confirmar), que se agrega al decodificador del SoC como `cs10`:
+En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van de `0x0040_0000` (UART, `cs5`) a `0x0048_0000` (PS/2, `cs9`). El multijugador queda en la siguiente ventana libre, con `cs10`:
 
 | Rango | Periférico | Archivo RTL |
 |---|---|---|
-| `0x510000 – 0x51FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
+| `0x0049_0000 – 0x0049_FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
 
-No usamos `0x500000` porque es la del ejemplo `blink` de la plantilla. Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las cuatro y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
+Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las dos y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
 
 ### 12.3 Interfaz con el bus
 
-El periférico usa los mismos puertos que los demás (`clk`, `rst`, `d_in[31:0]`, `cs`, `addr[3:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador del SoC genera `cs` y entrega en `addr` la dirección local. Solo se hacen accesos de 32 bits.
+El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`, `reset`, `d_in[31:0]`, `cs`, `addr[4:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador genera `cs` y entrega en `addr` la dirección local. `d_in` viene de `mem_wdata` y la lectura de `d_out` es registrada, igual que en el periférico PS/2. Solo se hacen accesos de 32 bits.
 
 ### 12.4 Tabla de registros
 
 | Dirección | Offset | Registro | Acceso | Bits |
 |---|---|---|---|---|
-| `0x0051_0000` | `0x00` | `CTRL` | W | `[0]` START (pulso): la maestra pide un intercambio, en la esclava se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
-| `0x0051_0004` | `0x04` | `STATUS` | R | `[0]` BUSY: en la maestra vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en la esclava vale 1 si la FSM está en `SHIFT` o `CHECK`. `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclava) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestra, 0 = esclava). `[31:6]` en 0 |
-| `0x0051_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
-| `0x0051_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
+| `0x0049_0000` | `0x00` | `CTRL` | W | `[0]` START (pulso): el maestro pide un intercambio, en el esclavo se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
+| `0x0049_0004` | `0x04` | `STATUS` | R | `[0]` BUSY: en el maestro vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en el esclavo vale 1 desde que empieza la trama hasta que se guarda o se descarta (`SHIFT`, `CHECK`, `ACCEPT`, `ERROR`). `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclavo) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestro, 0 = esclavo). `[31:6]` en 0 |
+| `0x0049_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
+| `0x0049_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
 
 Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `RX_DATA = 0` y SC queda en reposo alto.
 
@@ -309,11 +302,11 @@ Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `
 |---|---|---|
 | `CTRL.START` | `start` (por medio de `start_req`, junto con `GAP_OK` para pasar de `IDLE` a `LOAD`) | `sio_ctrl.v` |
 | `CTRL.ACK_RX` | `ack_rx` | `sio_rx.v` |
-| `STATUS.BUSY` | `busy` (vuelve a 0 con `done` en `ACCEPT` o `ERROR`) | `sio_ctrl.v` |
-| `STATUS.RX_PENDING` | `rx_pending` (se activa con `COMMIT` / `rx_valid` en `ACCEPT`) | `sio_rx.v` |
+| `STATUS.BUSY` | `busy` (vuelve a 0 después de `ACCEPT` o `ERROR`) | `sio_ctrl.v` |
+| `STATUS.RX_PENDING` | `rx_pending` (se activa con `COMMIT` en `ACCEPT`) | `sio_rx.v` |
 | `STATUS.OVERRUN` | `overrun` | `sio_rx.v` |
-| `STATUS.FRAME_ERR` | `frame_error` (estado `ERROR` del maestro y `ERROR/ABORT` del esclavo) | `sio_ctrl.v` |
-| `STATUS.TIMEOUT` | `TIMEOUT` | `sio_timing.v` |
+| `STATUS.FRAME_ERR` | `frame_error` (estado `ERROR` del maestro y del esclavo) | `sio_ctrl.v` |
+| `STATUS.TIMEOUT` | `timeout` | `sio_timing.v` |
 | `STATUS.MASTER` | parámetro `IS_MASTER` (elige la FSM y la dirección del pin SC) | `perip_sio.v` → `sio_top.v` |
 | `TX_DATA` | registro que se copia al registro de desplazamiento en `LOAD` (maestro) o `READY` (esclavo) | `sio_tx.v` |
 | `RX_DATA` | `rx_frame` (`RX_FRAME` en el datapath) | `sio_rx.v` |
@@ -328,31 +321,31 @@ Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después de
 
 | Caso | Qué pasa |
 |---|---|
-| `START` en la esclava | se ignora |
+| `START` en el esclavo | se ignora |
 | `START` con `GAP_OK = 0` | queda en espera (`start_req`) y la trama arranca cuando `GAP_OK = 1` |
 | `START` con `BUSY = 1` | se ignora |
 | Escribir `TX_DATA` con `BUSY = 1` | se usa en la siguiente trama, la que está en curso no cambia |
 | Trama con cabecera o comando inválido | se descarta, `RX_DATA` conserva la anterior y `FRAME_ERR = 1` |
 | Trama válida con `RX_PENDING = 1` | `RX_DATA` se reemplaza por la nueva y `OVERRUN = 1` |
-| (Esclava) SC se detiene a mitad de trama | se descarta lo recibido, `TIMEOUT = 1` y la FSM vuelve a `SYNC` |
-| (Maestra) cable desconectado | SI queda en alto por el *pull-up*, llega `0xFF` en la cabecera y `FRAME_ERR = 1` |
+| (Esclavo) SC se detiene a mitad de trama | se descarta lo recibido, `TIMEOUT = 1` y la FSM vuelve a `SYNC` |
+| (Maestro) cable desconectado | SI queda en alto por el *pull-up*, llega `0xFF` en la cabecera y `FRAME_ERR = 1` |
 
 `FRAME_ERR` y `TIMEOUT` se quedan en 1 hasta escribir `CLR_ERR`. `RX_PENDING` y `OVERRUN` se borran con `ACK_RX`.
 
 ### 12.8 Uso desde C
 
-Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las cuatro pantallas y al arrancar lee `STATUS.MASTER` para saber si es maestra o esclava.
+Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las dos FPGAs y al arrancar lee `STATUS.MASTER` para saber si es maestro o esclavo.
 
-Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del controlador multijugador de Red): las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` y `0xEE`. La maestra repite el intercambio hasta recibir la respuesta (conexión establecida) o hasta agotar los intentos (error / desconexión). Esto lo hace `sio_handshake()`.
+Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del controlador multijugador de Red): las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` y `0xEE`. El maestro repite el intercambio hasta recibir la respuesta (conexión establecida) o hasta agotar los intentos (error / desconexión). Esto lo hace `sio_handshake()`.
 
-**Maestra:**
+**Maestro:**
 1. Escribir `TX_DATA` con el comando y los datos.
 2. Escribir `CTRL = START`.
 3. Esperar a que `STATUS.BUSY = 0` (32 bits a 100 kHz son unos 0,32 ms).
 4. Si `STATUS.RX_PENDING = 1`, leer `RX_DATA` y escribir `CTRL = ACK_RX`.
 
-**Esclava:**
-1. Mantener `TX_DATA` actualizado con su estado, que se envía en la siguiente trama que inicie la maestra.
+**Esclavo:**
+1. Mantener `TX_DATA` actualizado con su estado, que se envía en la siguiente trama que inicie el maestro.
 2. Si `STATUS.RX_PENDING = 1`, leer `RX_DATA` y escribir `CTRL = ACK_RX`.
 
 El driver está en `cores/sio/firmware/sio.h` y `cores/sio/firmware/sio.c`.
@@ -401,5 +394,3 @@ Las formas de onda se revisarán en GTKWave y los testbenches incluirán comprob
 ### Evidencias de la contribución individual
 
 Cada integrante mantendrá identificables sus aportes mediante commits, archivos Verilog, testbenches y resultados de simulación. En la sustentación explicará la relación entre sus bloques, las señales de control y las pruebas realizadas.
-
-

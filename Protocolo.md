@@ -4,7 +4,7 @@
 
 Definir cómo se van a comunicar las dos FPGAs para el modo multijugador. 
 
-La idea es usar una arquitectura parecida al Cable Link de las consolas clásicas (como la Game Boy). Es un esquema **Maestro - Esclavo**, donde una consola (la Maestra) genera el reloj y controla los tiempos, mientras que la otra (la Esclava) simplemente responde. Todo esto para lograr que los datos de los controles y posiciones pasen de una placa a otra en tiempo real a 60 FPS, sin que los jugadores sientan *lag*.
+La idea es usar una arquitectura parecida al Cable Link de las consolas clásicas (como la Game Boy). Es un esquema **Maestro - Esclavo**, donde una consola (el Maestro) genera el reloj y controla los tiempos, mientras que la otra (el Esclavo) simplemente responde. Todo esto para lograr que los datos de los controles y posiciones pasen de una placa a otra en tiempo real a 60 FPS, sin que los jugadores sientan *lag*.
 
 ## 2. Comunicación mediante SIO (Serial I/O)
 
@@ -12,12 +12,12 @@ La idea es usar una arquitectura parecida al Cable Link de las consolas clásica
 
 Para este módulo vamos a implementar un protocolo SIO síncrono. Como es una conexión directa de placa a placa, simplificamos el cableado a solo cuatro líneas entre los pines de expansión:
 
-* **SC (Serial Clock):** Es el reloj. Solo lo genera la FPGA Maestra.
+* **SC (Serial Clock):** Es el reloj. Solo lo genera el maestro.
 * **SO (Serial Out):** Por aquí salen los datos.
 * **SI (Serial In):** Por aquí entran los datos.
 * **GND:** Tierra común (indispensable para que ambas placas tengan la misma referencia de voltaje y no haya ruido).
 
-La conexión va cruzada: el pin `SO` de la Maestra se conecta al `SI` de la Esclava, y el `SO` de la Esclava va al `SI` de la Maestra. La señal del reloj `SC` solo viaja en un sentido (Maestra → Esclava).
+La conexión va cruzada: el pin `SO` del Maestro se conecta al `SI` del Esclavo, y el `SO` del Esclavo va al `SI` del Maestro. La señal del reloj `SC` solo viaja en un sentido (Maestro → Esclavo).
 
 **Figura 1. Conexión física entre las consolas.**
 
@@ -25,7 +25,7 @@ La conexión va cruzada: el pin `SO` de la Maestra se conecta al `SI` de la Escl
 <img width="3585" height="3080" alt="Conexión física entre las consolas" src="https://github.com/user-attachments/assets/1a83531a-4291-4ee3-8bb9-ada2816f3d5c" />
 
 
-La comunicación es **full-duplex síncrona** (ambos mandan y reciben al mismo tiempo). La Esclava responde con el estado que tenía cargado antes de recibir el comando, así que la Maestra ve sus acciones con un frame de retraso (unos 16,6 ms), que no se nota al jugar.
+La comunicación es **full-duplex síncrona** (ambos mandan y reciben al mismo tiempo). El Esclavo responde con el estado que tenía cargado antes de recibir el comando, así que el Maestro ve sus acciones con un frame de retraso (unos 16,6 ms), que no se nota al jugar.
 
 ### 2.2 Funcionamiento: El Shift Register
 
@@ -33,7 +33,7 @@ Lo más importante aquí para el diseño en hardware (Verilog) es que no vamos a
 
 El intercambio se hace como un trueque simultáneo:
 1. El procesador de cada FPGA escribe en `TX_DATA` el comando y los dos datos que quiere mandar. El hardware le agrega la cabecera `0xAA` y arma la trama de 32 bits.
-2. La FPGA Maestra arranca la transmisión generando exactamente **32 pulsos** por el cable de reloj `SC`.
+2. El maestro arranca la transmisión generando exactamente **32 pulsos** por el cable de reloj `SC`.
 3. En cada **bajada** del reloj, las dos FPGAs sacan un bit por `SO`, empezando por el más significativo.
 4. En cada **subida** del reloj, las dos FPGAs leen lo que haya en `SI` y lo guardan.
 5. Cuando se acaban los 32 pulsos, el reloj se detiene. En ese momento ya se intercambió la trama completa entre las dos consolas, y el hardware revisa la cabecera y el comando antes de dejarla en `RX_DATA`.
@@ -50,12 +50,12 @@ El intercambio se hace como un trueque simultáneo:
 
 Aunque este diseño se parece mucho al protocolo SPI de toda la vida, usamos la lógica de Nintendo por dos razones prácticas para el proyecto:
 
-* **No usamos pin de selección (CS):** Cada Maestra solo se conecta con su Esclava (pantallas 1-2 y 3-4), así que no necesitamos un cable extra para "despertar" a la Esclava. Su hardware siempre está listo y reacciona de inmediato apenas siente que el reloj `SC` se empieza a mover.
-* **Intercambio 1 a 1:** El SPI comercial permite mandar ráfagas sueltas. Nuestro diseño obliga a que si la Maestra manda una trama, recibe otra de la Esclava en los mismos 32 pulsos, sí o sí.
+* **No usamos pin de selección (CS):** Cada Maestro solo se conecta con su Esclavo (pantallas 1-2 y 3-4), así que no necesitamos un cable extra para "despertar" al Esclavo. Su hardware siempre está listo y reacciona de inmediato apenas siente que el reloj `SC` se empieza a mover.
+* **Intercambio 1 a 1:** El SPI comercial permite mandar ráfagas sueltas. Nuestro diseño obliga a que si el Maestro manda una trama, recibe otra del Esclavo en los mismos 32 pulsos, sí o sí.
 
 ## 3. Estructura de la Trama (Payload)
 
-La información del juego se manda en tramas fijas de **4 bytes (32 bits)**. El hardware intercambia la trama completa de una sola vez, así que la Maestra solo activa el hardware **una vez por cada actualización de pantalla** (un solo `START`). Ojo: por aquí no mandamos gráficos, solo posiciones y variables de estado para no saturar la conexión.
+La información del juego se manda en tramas fijas de **4 bytes (32 bits)**. El hardware intercambia la trama completa de una sola vez, así que el Maestro solo activa el hardware **una vez por cada actualización de pantalla** (un solo `START`). Ojo: por aquí no mandamos gráficos, solo posiciones y variables de estado para no saturar la conexión.
 
 | Byte | Función | Descripción | Ejemplo (Hex) |
 | :--- | :--- | :--- | :--- |
@@ -82,9 +82,9 @@ Para evitar que los objetos salten por la pantalla si un dato llega mal, el hard
 
 ## 4. Comandos y la solución al "Polling"
 
-El mayor reto de usar Maestro-Esclavo es que la FPGA del Jugador 2 (Esclava) no puede avisar por sí sola cuando oprimen un botón, porque no tiene control del reloj para iniciar la transmisión.
+El mayor reto de usar Maestro-Esclavo es que la FPGA del Jugador 2 (Esclavo) no puede avisar por sí sola cuando oprimen un botón, porque no tiene control del reloj para iniciar la transmisión.
 
-Para resolver esto sin que el Jugador 2 sienta *lag*, la Maestra va a hacer *polling* (sondeo continuo). Unas 60 veces por segundo, antes de dibujar cada frame, la Maestra le envía un comando a la Esclava solo para forzarla a devolver el estado de sus botones y coordenadas. 
+Para resolver esto sin que el Jugador 2 sienta *lag*, el Maestro va a hacer *polling* (sondeo continuo). Unas 60 veces por segundo, antes de dibujar cada frame, el Maestro le envía un comando al Esclavo solo para forzarla a devolver el estado de sus botones y coordenadas. 
 
 En el Byte 2 usaremos estos comandos básicos:
 * **`0x01`:** Posición o estado del Jugador Local.
@@ -96,18 +96,18 @@ En el Byte 2 usaremos estos comandos básicos:
 ## 5. Pendientes técnicos
 
 * Revisar los requerimientos del juego final para ver si nos alcanzan 8 bits por coordenada, o si toca ajustar el tamaño de la trama.
-* Escribir el código en Verilog para el divisor de reloj en la Maestra, tomando el reloj base de la tarjeta para sacar una señal `SC` estable (por ejemplo, a unos 100 kHz).
+* Escribir el código en Verilog para el divisor de reloj en el Maestro, tomando el reloj base de la tarjeta para sacar una señal `SC` estable (por ejemplo, a unos 100 kHz).
 * Diseñar la máquina de estados del Shift Register para que cuadre exactamente con las subidas y bajadas del reloj.
-* Armar el `while(1)` en el firmware de la Maestra para que haga el *polling* de la Esclava en cada ciclo del juego.
-* Hacer un *Testbench* en GTKWave conectando una Maestra y una Esclava simuladas. Hay que verificar que los 32 ciclos de reloj se cumplan perfecto y la línea quede estable antes de probarlo físicamente en las placas.
+* Armar el `while(1)` en el firmware del Maestro para que haga el *polling* del Esclavo en cada ciclo del juego.
+* Hacer un *Testbench* en GTKWave conectando un Maestro y un Esclavo simulados. Hay que verificar que los 32 ciclos de reloj se cumplan perfecto y la línea quede estable antes de probarlo físicamente en las placas.
   
 ## 6. Coordinación e Impacto en otros módulos
 
 Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo interactúa de forma diferente con el resto del sistema. A continuación, detallamos cómo podríamos afectar a los demás grupos de desarrollo y el plan de mitigación para cada caso:
 
 ### 6.1 Equipo de `software_juegos`
-*   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola Maestra tiene que estar pidiendo datos (haciendo *polling*), mientras que la Esclava solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
-*   **Solución:** Les vamos a entregar una librería en C (`sio.h` y `sio.c`) con funciones ya listas (`sio_handshake()`, `sio_enviar()`, `sio_intercambio()`, `sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es Maestra o Esclava (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
+*   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola del maestro tiene que estar pidiendo datos (haciendo *polling*), mientras que el Esclavo solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
+*   **Solución:** Les vamos a entregar una librería en C (`sio.h` y `sio.c`) con funciones ya listas (`sio_handshake()`, `sio_enviar()`, `sio_intercambio()`, `sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es Maestro o Esclavo (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
 
 ### 6.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
 *   **Dificultad:** Nuestro módulo SIO es el puente que manda los botones presionados o las posiciones del mouse al otro jugador. Si el grupo de NES o teclado decide cambiar el orden de los datos (por ejemplo, que el botón "A" ya no es el bit 0 sino el bit 2), la consola rival va a interpretar comandos erróneos y arruinará la partida.

@@ -103,7 +103,7 @@ module sio_timing #(
         // --------------------------------------------------------------
         reg [1:0] sc_s = 2'b11;
         reg       sc_f = 1'b1;          // SC filtrado
-        reg [3:0] estable;
+        reg [7:0] estable;               // FILTRO puede llegar a 255
         reg [15:0] quieto;
         assign sc_o = 1'b1;             // el esclavo no maneja SC
 

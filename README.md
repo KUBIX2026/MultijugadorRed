@@ -71,11 +71,11 @@ En el Byte 2 usaremos estos comandos básicos:
 
 ### 4.1 Tabla de comandos de comunicación para Pong
 
-La siguiente tabla resume los comandos definidos para el intercambio de información entre la FPGA Maestra y la FPGA Esclava, incluyendo la función de cada comando, los datos transportados y el sentido principal de la comunicación.
+La siguiente tabla resume los comandos definidos para el intercambio de información entre la FPGA maestro y la FPGA esclavo, incluyendo la función de cada comando, los datos transportados y el sentido principal de la comunicación.
 
 ![Comandos de comunicación para el juego Pong](imagenes/imagenes1Comandos1_pong.png)
 
-**Figura 2.** Comandos de comunicación para el juego Pong entre la Maestra y la Esclava.
+**Figura 2.** Comandos de comunicación para el juego Pong entre el maestro y el esclavo.
 
 
 
@@ -223,7 +223,7 @@ El ejemplo muestra un byte, pero en nuestro diseño el mismo procedimiento se re
 <img width="946" height="142" alt="image" src="https://github.com/user-attachments/assets/a2a970bb-6578-4d49-9133-a6ee20b7013d" />
 
 ## Diagrama de flujo del controlador multijugador de Red 
-Se desceribe el funcionamiento del sistema de comunicación multijugador implementado entre dos FPGA mediante un protocolo SIO síncrono con arquitectura Maestro–Esclavo. El propósito del controlador es permitir el intercambio de información asociada al estado del juego entre dos consolas con pantallas independientes, manteniendo la sincronización de los jugadores durante la ejecución del videojuego.
+Se describe el funcionamiento del sistema de comunicación multijugador implementado entre dos FPGA mediante un protocolo SIO síncrono con arquitectura Maestro–Esclavo. El propósito del controlador es permitir el intercambio de información asociada al estado del juego entre dos consolas con pantallas independientes, manteniendo la sincronización de los jugadores durante la ejecución del videojuego.
 ![Texto alternativo](imagenes/Diagrama_flujo.png)
 
 
@@ -236,8 +236,8 @@ Se desceribe el funcionamiento del sistema de comunicación multijugador impleme
 Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo interactúa de forma diferente con el resto del sistema. A continuación, detallamos cómo podríamos afectar a los demás grupos de desarrollo y el plan de mitigación para cada caso:
 
 ### 8.1 Equipo de `software_juegos`
-*   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola Maestra tiene que estar pidiendo datos (haciendo *polling*), mientras que la Esclava solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
-*   **Solución:** Les vamos a entregar una librería en C (`sio.h` y `sio.c`) con funciones ya listas (`sio_handshake()`, `sio_enviar()`, `sio_intercambio()`, `sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es maestro o esclavo (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
+*   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola maestro tiene que estar pidiendo datos (haciendo *polling*), mientras que el esclavo solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
+*   **Solución:** Les vamos a entregar una librería en C (`hwsio.c`, dentro de `libfemtorv` como el driver del PS/2) con funciones ya listas (`hw_sio_handshake()`, `hw_sio_cargar()`, `hw_sio_intercambio()`, `hw_sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es maestro o esclavo (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
 
 ### 8.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
 *   **Dificultad:** Nuestro módulo SIO es el puente que manda los botones presionados o las posiciones del mouse al otro jugador. Si el grupo de NES o teclado decide cambiar el orden de los datos (por ejemplo, que el botón "A" ya no es el bit 0 sino el bit 2), la consola rival va a interpretar comandos erróneos y arruinará la partida.
@@ -273,11 +273,11 @@ Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el
 
 ### 12.2 Dirección base
 
-En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van de `0x0040_0000` (UART, `cs5`) a `0x0048_0000` (PS/2, `cs9`). El multijugador queda en la siguiente ventana libre, con `cs10`:
+En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van de `0x0040_0000` (UART, `cs5`) a `0x0048_0000` (PS/2, `cs9`). La ventana `0x0049_0000` (`cs10`) ya la usan los grupos de NES y mouse PS/2, así que el multijugador queda en la siguiente libre, `0x004A_0000` con `cs11`:
 
 | Rango | Periférico | Archivo RTL |
 |---|---|---|
-| `0x0049_0000 – 0x0049_FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
+| `0x004A_0000 – 0x004A_FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
 
 Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las dos y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
 
@@ -289,10 +289,10 @@ El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`
 
 | Dirección | Offset | Registro | Acceso | Bits |
 |---|---|---|---|---|
-| `0x0049_0000` | `0x00` | `CTRL` | W | `[0]` START (pulso): el maestro pide un intercambio, en el esclavo se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
-| `0x0049_0004` | `0x04` | `STATUS` | R | `[0]` BUSY: en el maestro vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en el esclavo vale 1 desde que empieza la trama hasta que se guarda o se descarta (`SHIFT`, `CHECK`, `ACCEPT`, `ERROR`). `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclavo) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestro, 0 = esclavo). `[31:6]` en 0 |
-| `0x0049_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
-| `0x0049_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
+| `0x004A_0000` | `0x00` | `CTRL` | W | `[0]` START (pulso): el maestro pide un intercambio, en el esclavo se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
+| `0x004A_0004` | `0x04` | `STATUS` | R | `[0]` BUSY: en el maestro vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en el esclavo vale 1 desde que empieza la trama hasta que se guarda o se descarta (`SHIFT`, `CHECK`, `ACCEPT`, `ERROR`). `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclavo) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestro, 0 = esclavo). `[31:6]` en 0 |
+| `0x004A_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
+| `0x004A_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
 
 Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `RX_DATA = 0` y SC queda en reposo alto.
 
@@ -336,7 +336,7 @@ Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después de
 
 Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las dos FPGAs y al arrancar lee `STATUS.MASTER` para saber si es maestro o esclavo.
 
-Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del controlador multijugador de Red): las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` y `0xEE`. El maestro repite el intercambio hasta recibir la respuesta (conexión establecida) o hasta agotar los intentos (error / desconexión). Esto lo hace `sio_handshake()`.
+Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del controlador multijugador de Red): las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` y `0xEE`. El maestro repite el intercambio hasta recibir la respuesta (conexión establecida) o hasta agotar los intentos (error / desconexión). Esto lo hace `hw_sio_handshake()`.
 
 **Maestro:**
 1. Escribir `TX_DATA` con el comando y los datos.
@@ -348,7 +348,7 @@ Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del con
 1. Mantener `TX_DATA` actualizado con su estado, que se envía en la siguiente trama que inicie el maestro.
 2. Si `STATUS.RX_PENDING = 1`, leer `RX_DATA` y escribir `CTRL = ACK_RX`.
 
-El driver está en `cores/sio/firmware/sio.h` y `cores/sio/firmware/sio.c`.
+El driver está en `cores/sio/firmware/hwsio.c`. Las direcciones y los bits van en `peripheral_registers.h` y los prototipos en `femtorv32.h`, siguiendo el mismo patrón del driver del PS/2 en `libfemtorv`. La prueba en C es `cores/sio/firmware/test_sio.c`: el mismo programa corre en las dos FPGAs y se simuló con dos SoC completos (maestro a 25 MHz y esclavo a 27 MHz) sin fallas. La integración al SoC está explicada en `integracion/README.md`.
 
 ## 13. Pendientes técnicos
 

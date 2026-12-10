@@ -1,0 +1,12 @@
+[M] SIO maestro
+[E] SIO esclavo listo
+[M] handshake: OK
+[M] envio 01 10 55 | recibo F1 FF EE (handshake anterior): OK
+[M] envio 01 11 55 | recibo 02 11 55: OK
+[M] envio 01 12 55 | recibo 02 12 55: OK
+[M] envio 01 13 55 | recibo 02 13 55: OK
+[M] envio 01 14 55 | recibo 02 14 55: OK
+[M] envio 01 15 55 | recibo 02 15 55: OK
+[M] fallas: 00
+[M] FIN
+[bench] el maestro termino en 54.4 ms

@@ -1,0 +1,26 @@
+SIO una FPGA: pantalla 1 (maestro) <-> pantalla 2 (esclavo)
+roles (P1 maestro, P2 esclavo): OK
+intercambio sin error de trama: OK
+  P1 recibio 02 80 20 | P2 recibio 01 00 10
+  P1 tiene la trama de P2: OK
+  P2 tiene la trama de P1: OK
+intercambio sin error de trama: OK
+  P1 recibio 02 81 21 | P2 recibio 01 01 11
+  P1 tiene la trama de P2: OK
+  P2 tiene la trama de P1: OK
+intercambio sin error de trama: OK
+  P1 recibio 02 82 22 | P2 recibio 01 02 12
+  P1 tiene la trama de P2: OK
+  P2 tiene la trama de P1: OK
+intercambio sin error de trama: OK
+  P1 recibio 02 83 23 | P2 recibio 01 03 13
+  P1 tiene la trama de P2: OK
+  P2 tiene la trama de P1: OK
+cabecera 0xAA en RX_DATA: OK
+OVERRUN si no se lee a tiempo: OK
+se guarda la trama mas nueva: OK
+ACK_RX baja OVERRUN y RX_PENDING: OK
+START en P2 se ignora: OK
+fallas: 00
+FIN
+[bench] el programa termino en 151.4 ms

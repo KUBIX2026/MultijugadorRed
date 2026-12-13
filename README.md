@@ -276,9 +276,23 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 
 ## 9. DATAPATH
 
-## 10. Registros CSR (mapa de memoria)
+## 10. Módulos RTL en Verilog
 
-### 10.1 Topología y roles
+| Archivo | Responsabilidad |
+|---|---|
+| `sio_ctrl.v` | FSM maestro y esclavo |
+| `sio_tx.v` | Transmisión PISO |
+| `sio_rx.v` | Recepción SIPO y validación |
+| `sio_count.v` | Conteo de bits |
+| `sio_timing.v` | Temporización y sincronización |
+| `sio_top.v` | Interconexión del núcleo |
+| `perip_sio.v` | Interfaz MMIO; sondeo automático en KUBIX |
+
+En KUBIX-main los módulos están en `rtl/cores/sio/`. El repositorio de desarrollo MultijugadorRed usa la ruta `cores/sio/rtl/` según el documento inicial. No se presupone que ambas versiones sean idénticas.
+
+## 11. Registros CSR (mapa de memoria)
+
+### 11.1 Topología y roles
 
 Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el esclavo.
 
@@ -287,7 +301,7 @@ Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el
 - Como el rol es fijo, nunca puede haber dos maestros manejando la misma línea SC, y tampoco hace falta pin de selección (CS).
 - En el maestro el pin SC siempre es salida y en el esclavo siempre es entrada, así que no se necesita lógica *tri-state*.
 
-### 10.2 Dirección base
+### 11.2 Dirección base
 
 En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van de `0x0040_0000` (UART, `cs5`) a `0x0048_0000` (PS/2, `cs9`). La ventana `0x0049_0000` (`cs10`) ya la usan los grupos de NES y mouse PS/2, así que el multijugador queda en la siguiente libre, `0x004A_0000` con `cs11`:
 
@@ -297,11 +311,11 @@ En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van
 
 Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las dos y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
 
-### 10.3 Interfaz con el bus
+### 11.3 Interfaz con el bus
 
 El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`, `reset`, `d_in[31:0]`, `cs`, `addr[4:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador genera `cs` y entrega en `addr` la dirección local. `d_in` viene de `mem_wdata` y la lectura de `d_out` es registrada, igual que en el periférico PS/2. Solo se hacen accesos de 32 bits.
 
-### 10.4 Tabla de registros
+### 11.4 Tabla de registros
 
 | Dirección | Offset | Registro | Acceso | Bits |
 |---|---|---|---|---|
@@ -312,7 +326,7 @@ El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`
 
 Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `RX_DATA = 0` y SC queda en reposo alto.
 
-### 10.5 Relación con las señales del datapath
+### 11.5 Relación con las señales del datapath
 
 | Bit CSR | Señal interna | Módulo |
 |---|---|---|
@@ -327,13 +341,13 @@ Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `
 | `TX_DATA` | registro que se copia al registro de desplazamiento en `LOAD` (maestro) o `READY` (esclavo) | `sio_tx.v` |
 | `RX_DATA` | `rx_frame` (`RX_FRAME` en el datapath) | `sio_rx.v` |
 
-### 10.6 Trama
+### 11.6 Trama
 
 32 bits (4 bytes), MSB primero: `0xAA | CMD | DATO1 | DATO2`. El contador de `sio_count.v` va de 0 a 31 y `LAST` se activa en el bit 31.
 
 Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después del GAP (SC quieto en alto) y se cuentan exactamente 32 bits, entonces la cabecera se reconoce por su posición. Por eso, si un dato vale `0xAA` (por ejemplo una coordenada en 170), no se confunde con la cabecera.
 
-### 10.7 Casos de error
+### 11.7 Casos de error
 
 | Caso | Qué pasa |
 |---|---|
@@ -348,7 +362,7 @@ Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después de
 
 `FRAME_ERR` y `TIMEOUT` se quedan en 1 hasta escribir `CLR_ERR`. `RX_PENDING` y `OVERRUN` se borran con `ACK_RX`.
 
-### 10.8 Uso desde C
+### 11.8 Uso desde C
 
 Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las dos FPGAs y al arrancar lee `STATUS.MASTER` para saber si es maestro o esclavo.
 
@@ -367,30 +381,30 @@ Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del con
 El driver está en `cores/sio/firmware/hwsio.c`. Las direcciones y los bits van en `peripheral_registers.h` y los prototipos en `femtorv32.h`, siguiendo el mismo patrón del driver del PS/2 en `libfemtorv`. La prueba en C es `cores/sio/firmware/test_sio.c`: el mismo programa corre en las dos FPGAs y se simuló con dos SoC completos (maestro a 25 MHz y esclavo a 27 MHz) sin fallas. La integración al SoC está explicada en `integracion/README.md`.
 
 
-## 11. Coordinación e Impacto en otros módulos
+## 12. Coordinación e Impacto en otros módulos
 
 Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo interactúa de forma diferente con el resto del sistema. A continuación, detallamos cómo podríamos afectar a los demás grupos de desarrollo y el plan de mitigación para cada caso:
 
-### 11.1 Equipo de `software_juegos`
+### 12.1 Equipo de `software_juegos`
 *   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola maestro tiene que estar pidiendo datos (haciendo *polling*), mientras que el esclavo solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
 *   **Solución:** Les vamos a entregar una librería en C (`hwsio.c`, dentro de `libfemtorv` como el driver del PS/2) con funciones ya listas (`hw_sio_handshake()`, `hw_sio_cargar()`, `hw_sio_intercambio()`, `hw_sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es maestro o esclavo (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
 
-### 11.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
+### 12.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
 *   **Dificultad:** Nuestro módulo SIO es el puente que manda los botones presionados o las posiciones del mouse al otro jugador. Si el grupo de NES o teclado decide cambiar el orden de los datos (por ejemplo, que el botón "A" ya no es el bit 0 sino el bit 2), la consola rival va a interpretar comandos erróneos y arruinará la partida.
 *   **Solución:** Vamos a definir un "Contrato de Datos" estricto. Acordaremos un mapa de bits fijo e inamovible para el Byte 3 y Byte 4 de nuestra trama. Nuestro módulo SIO no va a procesar qué botón se oprimió, solo tomará el registro en crudo que ellos nos pasen desde su hardware y lo mandaremos al otro lado de forma transparente.
 
-### 11.3 Equipos visuales (`Display-Driver`, `MAX7219-`)
+### 12.3 Equipos visuales (`Display-Driver`, `MAX7219-`)
 *   **Dificultad:** El protocolo SIO detiene al procesador mientras genera los 32 pulsos de reloj del intercambio. Si esta pequeña pausa ocurre justo en el momento en que la FPGA está dibujando la pantalla o la matriz LED, se pueden generar parpadeos (*flickering*) o cortes en la imagen (*tearing*).
 *   **Solución:** Coordinaremos con ellos y con los de software para que la función de actualizar el multijugador se llame exclusivamente durante el *Vertical Blanking* (VBLANK). Este es el milisegundo exacto en el que la pantalla termina de dibujar un cuadro y el sistema está inactivo, evitando así cualquier interrupción visual.
 
-### 11.4 Equipo de `UART` y otros protocolos (`I2C_Master`, `spi_flash_ctrl`)
+### 12.4 Equipo de `UART` y otros protocolos (`I2C_Master`, `spi_flash_ctrl`)
 *   **Dificultad:** Todos los módulos de comunicación necesitan conectar cables físicos a los pines de expansión de la FPGA. Si no nos hablamos, podríamos terminar asignando los mismos pines en el archivo de restricciones (`.cst`) para el TX del UART o el I2C, y para el reloj `SC` de nuestro SIO, causando un cortocircuito lógico.
 *   **Solución:** Al abandonar nosotros el protocolo UART y usar SIO, ya liberamos carga en el bus y evitamos duplicar módulos. Para solucionar el tema físico, crearemos un documento compartido del "Pinout" general del proyecto para reservar oficialmente nuestros 3 pines físicos (`SC`, `SI`, `SO`) y asegurar que ningún otro grupo los intente usar.
 ### FMS
 
 
 
-## 12. Pendientes técnicos
+## 13. Pendientes técnicos
 
 * Revisar los requerimientos del juego final para ver si nos alcanzan 8 bits por coordenada, o si toca ajustar el tamaño de la trama.
 * Escribir el código en Verilog para el divisor de reloj en el Maestro, tomando el reloj base de la tarjeta para sacar una señal `SC` estable (por ejemplo, a unos 100 kHz).
@@ -400,7 +414,7 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 
 
 ---
-## 13. Propuesta de distribución de tareas
+## 14. Propuesta de distribución de tareas
 
 Se propone distribuir el desarrollo entre los cuatro integrantes a partir del datapath y de la máquina de estados acordados. Cada responsable implementará su parte en Verilog, documentará las señales utilizadas y verificará su funcionamiento mediante testbenches.
 

@@ -251,14 +251,15 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 *   **Dificultad:** Todos los módulos de comunicación necesitan conectar cables físicos a los pines de expansión de la FPGA. Si no nos hablamos, podríamos terminar asignando los mismos pines en el archivo de restricciones (`.cst`) para el TX del UART o el I2C, y para el reloj `SC` de nuestro SIO, causando un cortocircuito lógico.
 *   **Solución:** Al abandonar nosotros el protocolo UART y usar SIO, ya liberamos carga en el bus y evitamos duplicar módulos. Para solucionar el tema físico, crearemos un documento compartido del "Pinout" general del proyecto para reservar oficialmente nuestros 3 pines físicos (`SC`, `SI`, `SO`) y asegurar que ningún otro grupo los intente usar.
 ### FMS
-* ## 9. Flujo de señales- maestro
+## 9. Diagrama de Flujo de Señales
 ![Texto alternativo](imagenes/FMS_Maestro.png)
-*  ## 10. Flujo de señales- esclavo
-![Texto alternativo](imagenes/FMS_Esclavo.png)
 
- *  ## 11.Maquina de estados
+## 11.Maquina de estados
+![Texto alternativo](Diagramas/Maquina_estados.png)
 
-
+La máquina de estados está conformada por siete estados: CARGAR, ENVIAR, RECIBIR, VALIDAR, GUARDAR, ERROR y FINISH, obtenidos a partir del diagrama de flujo unificado del protocolo SIO.
+Inicialmente, se realiza la carga de los registros y la inicialización del contador. Posteriormente, los estados ENVIAR y RECIBIR se ejecutan de manera alternada, de acuerdo con los flancos de bajada y subida del reloj SC, hasta completar el intercambio de los 32 bits.
+Una vez recibida la trama, se verifica su validez mediante la señal Frame_OK, determinando su almacenamiento o descarte. Finalmente, se activa la señal DONE, indicando la finalización del intercambio y permitiendo iniciar una nueva transferencia.
 
 ## 12. Registros CSR (mapa de memoria)
 

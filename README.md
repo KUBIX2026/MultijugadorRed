@@ -254,12 +254,14 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 ## 9. Diagrama de Flujo de Señales
 ![Texto alternativo](imagenes/FMS_Maestro.png)
 
-## 11.Maquina de estados
+## 11.Maquina de estados protocolo SIO
 ![Texto alternativo](Diagramas/Maquina_estados.png)
 
-La máquina de estados está conformada por siete estados: CARGAR, ENVIAR, RECIBIR, VALIDAR, GUARDAR, ERROR y FINISH, obtenidos a partir del diagrama de flujo unificado del protocolo SIO.
-Inicialmente, se realiza la carga de los registros y la inicialización del contador. Posteriormente, los estados ENVIAR y RECIBIR se ejecutan de manera alternada, de acuerdo con los flancos de bajada y subida del reloj SC, hasta completar el intercambio de los 32 bits.
-Una vez recibida la trama, se verifica su validez mediante la señal Frame_OK, determinando su almacenamiento o descarte. Finalmente, se activa la señal DONE, indicando la finalización del intercambio y permitiendo iniciar una nueva transferencia.
+La máquina de estados funcional está conformada por siete etapas: `CARGAR`, `ENVIAR`, `RECIBIR`, `VALIDAR`, `GUARDAR`, `ERROR` y `FINISH`, obtenidas a partir del diagrama de flujo del protocolo SIO de 32 bits. Inicialmente, en la etapa `CARGAR`, se prepara el registro de transmisión, se limpia el registro de recepción y se inicializa el contador de bits.
+Posteriormente, las etapas `ENVIAR` y `RECIBIR` se ejecutan de manera alternada, de acuerdo con los flancos de bajada y subida del reloj `SC`, respectivamente, hasta completar el intercambio de los 32 bits.
+Una vez recibida la trama, se pasa a la etapa `VALIDAR`, donde se comprueba la cabecera y el comando mediante la señal `FRAME_OK`.
+Si la trama es válida, se pasa a `GUARDAR`, activando la señal `COMMIT` para almacenar la información. En caso contrario, se pasa a `ERROR`, descartando la trama y activando `FRAME_ERROR`.
+Finalmente, la etapa `FINISH` representa la finalización del intercambio y permite iniciar una nueva transferencia.
 
 ## 12. Registros CSR (mapa de memoria)
 

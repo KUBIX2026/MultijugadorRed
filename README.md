@@ -1,7 +1,22 @@
 # Multijugador SIO (Maestro-Esclavo)
 Módulo de comunicación síncrona Maestro-Esclavo basado en el protocolo SIO (Serial I/O) para la interconexión multijugador entre FPGAs. Proyecto integrador de consola retro SoC (RISC-V) - Digital 1.
 
+## Estado final (resumen)
+
+| Qué | Dónde está | Estado |
+|---|---|---|
+| 6 módulos RTL + testbenches | [`cores/sio/rtl/`](cores/sio/rtl/) | Los 6 bancos pasan con 0 fallas (ver [sección 15](#15-cómo-correr-las-simulaciones)) |
+| Periférico en la consola KUBIX | [`rtl/cores/sio/`](https://github.com/KUBIX2026/KUBIX/tree/main/rtl/cores/sio) de KUBIX, [PR #19](https://github.com/KUBIX2026/KUBIX/pull/19) | Integrado en `main` en **`0x004B_0000` (`cs[2]`)** |
+| Documentación de la integración | [`README_SIO.md`](https://github.com/KUBIX2026/KUBIX/blob/main/rtl/cores/README_SIO.md) de KUBIX | Registros, pines y uso desde C |
+| Versión para una sola FPGA (maestro y esclavo internos) | [sección 14.2](#142-versión-de-kubix-dos-perip_sio-dentro-de-la-fpga) | Simulada con el SoC completo y sintetizada; pendiente de entrar a KUBIX |
+| Prueba en la placa | [sección 14.4](#144-prueba-en-la-placa-tang-nano-9k) | Probada en una Tang Nano 9K |
+
+> [!NOTE]
+> Este repositorio es el de **desarrollo**. La versión que quedó en la consola está en [KUBIX](https://github.com/KUBIX2026/KUBIX). Diferencias principales: la dirección pasó de `0x004A_0000` a **`0x004B_0000`** porque chocaba con la MAX7219; el periférico decodifica `addr[4:0]` (aquí `addr[3:0]`); y en KUBIX el periférico manda solo cada 1 ms el estado de los controles (`AA | 01 | NES | PS2`) en vez de que el firmware arme cada trama.
+
 ## Tabla de contenido
+
+- [Estado final (resumen)](#estado-final-resumen)
 
 1. [Objetivo](#1-objetivo)
 2. [Comunicación mediante SIO (Serial I/O)](#2-comunicación-mediante-sio-serial-io)
@@ -17,8 +32,10 @@ Módulo de comunicación síncrona Maestro-Esclavo basado en el protocolo SIO (S
 12. [Registros CSR (mapa de memoria)](#12-registros-csr-mapa-de-memoria)
 13. [Coordinación e Impacto en otros módulos](#13-coordinación-e-impacto-en-otros-módulos)
 14. [Implementación en una sola FPGA](#14-implementación-en-una-sola-fpga)
+15. [Cómo correr las simulaciones](#15-cómo-correr-las-simulaciones)
 
 - [Integración y verificación conjunta](#integración-y-verificación-conjunta)
+- [Otras figuras del repositorio](#otras-figuras-del-repositorio)
 - [Referencias](#referencias)
 
 # Protocolo de comunicación
@@ -140,7 +157,7 @@ y los bits del registro del Slave como:
 
 En el estado inicial, ambos registros contienen los datos que cada FPGA desea transmitir.
 
-![Estado inicial del intercambio SIO](imagenes/1(1).jpeg)
+![Estado inicial del intercambio SIO](imagenes/1%281%29.jpeg)
 
 
 **Figura 8.** Estado inicial de los registros de desplazamiento y de las señales de comunicación.
@@ -162,7 +179,7 @@ Por lo tanto:
 - Los demás bits se desplazan una posición hacia la izquierda.
 - La posición `SB0` queda disponible para recibir el bit proveniente del otro dispositivo.
 
-![Flanco de bajada y desplazamiento](imagenes/(2).png)
+![Flanco de bajada y desplazamiento](imagenes/%282%29.png)
 
 **Figura 9.** Primer flanco de bajada: desplazamiento de los registros y presentación de los bits más significativos en las líneas de salida.
 
@@ -182,7 +199,7 @@ De esta manera:
 - El Slave recibe el bit que el Master había colocado en su salida.
 - Ambos dispositivos realizan la recepción simultáneamente.
 
-![Flanco de subida y recepción](imagenes/3(3).png)
+![Flanco de subida y recepción](imagenes/3%283%29.png)
 
 **Figura 10.** Primer flanco de subida: lectura de los bits presentes en las entradas y almacenamiento en `SB0`.
 
@@ -198,7 +215,7 @@ Cuando `SCK` vuelve a pasar de nivel alto a nivel bajo, los registros se desplaz
 
 En este segundo ciclo, los bits que participan en la transferencia son los que originalmente correspondían a `M6` y `S6`.
 
-![Segundo flanco de bajada](imagenes/4(4).png)
+![Segundo flanco de bajada](imagenes/4%284%29.png)
 
 **Figura 11.** Segundo flanco de bajada: nuevo desplazamiento de los registros y presentación del siguiente bit.
 
@@ -212,7 +229,7 @@ Después del segundo flanco de bajada, la señal `SCK` vuelve a pasar de nivel b
 
 En este flanco se realiza nuevamente la lectura de las entradas `SIN`. Los bits presentes en las líneas de comunicación son incorporados en las posiciones `SB0` de los respectivos registros.
 
-![Segundo flanco de subida](imagenes/5(5).png)
+![Segundo flanco de subida](imagenes/5%285%29.png)
 
 **Figura 12.** Segundo flanco de subida: recepción del segundo bit intercambiado.
 
@@ -261,7 +278,9 @@ Se describe el funcionamiento del sistema de comunicación multijugador implemen
 
 ## 8. Diagrama de Flujo de Señales
 
-![Diagrama de Flujo de Señales](Diagramas/Flujo%20de%20se%C3%B1ales.drawio.png)
+![Diagrama de Flujo de Señales](Diagramas/Proyecto_Digital-Diagrama_32bits.drawio.png)
+
+Versión con verificación: [`Diagramas/final/10_flujo_tx_rx_verificacion.jpg`](Diagramas/final/10_flujo_tx_rx_verificacion.jpg). Evolución de cuatro tramas seguidas: [`Diagramas/10_evolucion_4tramas.png`](Diagramas/10_evolucion_4tramas.png).
 
 El diagrama describe el intercambio simultáneo de una trama de **32 bits** mediante el protocolo SIO, bajo una arquitectura **maestro-esclavo** y comunicación **Full Duplex**.
 
@@ -310,12 +329,24 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 > [!IMPORTANT]
 > En la implementación RTL, las etapas `ENVIAR` y `RECIBIR` se integran en el estado `SHIFT`, mientras que `FINISH` representa el retorno a la condición de espera.
 
+### FSM del RTL (`sio_ctrl.v`) para maestro y esclavo
+
+| Maestro | Esclavo |
+|---|---|
+| ![FSM del maestro](imagenes/FMS_Maestro.png) | ![FSM del esclavo](imagenes/FMS_Esclavo.png) |
+
+Maestro: `IDLE → LOAD → SHIFT → CHECK → ACCEPT / ERROR → IDLE`. Esclavo: `SYNC → READY → SHIFT → CHECK → ACCEPT → READY` (con error vuelve a `SYNC`). Versiones de trabajo: [estados del maestro](Diagramas/Proyecto_Digital-Estados_M_V1.drawio.png), [estados del esclavo](Diagramas/Proyecto_Digital-Estados_E_V1.drawio.png), [FMS1](Diagramas/FMS1.drawio.png), [FMS2](Diagramas/FMS2.drawio.png), [FSM multijugador](Diagramas/fmsMultiplayer.drawio.png), [FSM del maestro (drawio)](imagenes/FMS_Maestro.drawio.png).
+
 ## 10. DATAPATH
 <img width="216" height="271" alt="imagen" src="https://github.com/user-attachments/assets/fac1a771-8abb-46da-888a-89479ebc3ba0" />
 
 
+![Datapath del SIO](datapathdef.png)
+
 La ruta de datos se obtiene identificando los elementos de hardware que ejecutan las operaciones del algoritmo:  TX y RX, y contador
 Se utiliza una correspondencia entre el diagrama de flujo, la máquina de estados y la ruta de datos, facilitando la identificación de las operaciones y su relación con los elementos de hardware.
+
+Versiones de trabajo del datapath y de los bloques: [datapath](Diagramas/datapath.drawio.png), [datapath 1](Diagramas/datapath1.drawio.png), [datapath probable](Diagramas/datapathProbable.drawio.png), [diagrama de bloques](Diagramas/diagramaBloques.png), [bloques 2](Diagramas/bloques22.png), [bloques 3](Diagramas/blocksss.png), [señales](Diagramas/sss.drawio.png).
 
 
 ## 11. Módulos RTL en Verilog
@@ -329,8 +360,18 @@ Se utiliza una correspondencia entre el diagrama de flujo, la máquina de estado
 | `sio_timing.v` | Temporización y sincronización |
 | `sio_top.v` | Interconexión del núcleo |
 | `perip_sio.v` | Interfaz MMIO; sondeo automático en KUBIX |
+| `perip_sio_par.v` | Dos nodos (maestro y esclavo) en una FPGA, diseño A (ver sección 14) |
 
-En KUBIX-main los módulos están en `rtl/cores/sio/`. El repositorio de desarrollo MultijugadorRed usa la ruta `cores/sio/rtl/` según el documento inicial. No se presupone que ambas versiones sean idénticas.
+| Responsable | Módulos |
+|---|---|
+| Cristian Rojas | [`sio_timing.v`](cores/sio/rtl/sio_timing.v), [`sio_top.v`](cores/sio/rtl/sio_top.v) |
+| Dania Pérez | [`sio_ctrl.v`](cores/sio/rtl/sio_ctrl.v) |
+| Isaías Gallardo | [`sio_tx.v`](cores/sio/rtl/sio_tx.v), [`sio_count.v`](cores/sio/rtl/sio_count.v) |
+| Julián Gómez | [`sio_rx.v`](cores/sio/rtl/sio_rx.v), [`perip_sio.v`](cores/sio/rtl/perip_sio.v), [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v), firmware e integración |
+
+Cada módulo tiene su testbench `*_TB.v` en la misma carpeta.
+
+En KUBIX-main los módulos están en `rtl/cores/sio/`. El repositorio de desarrollo MultijugadorRed usa la ruta `cores/sio/rtl/` según el documento inicial. Los seis módulos del núcleo (`sio_*`) son los mismos; el `perip_sio.v` de KUBIX es la versión automática descrita en la sección 12.4.
 
 ## 12. Registros CSR (mapa de memoria)
 
@@ -345,11 +386,12 @@ Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el
 
 ### 12.2 Dirección base
 
-En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van de `0x0040_0000` (UART, `cs5`) a `0x0048_0000` (PS/2, `cs9`). La ventana `0x0049_0000` (`cs10`) ya la usan los grupos de NES y mouse PS/2, así que el multijugador queda en la siguiente libre, `0x004A_0000` con `cs11`:
+El decodificador del SoC usa `mem_addr[31:16]`. En la primera versión se escogió `0x004A_0000` (`cs11`), pero esa ventana la tomó la MAX7219. En la consola KUBIX el integrador asignó al multijugador **`0x004B_0000` con `cs[2]`** ([PR #19](https://github.com/KUBIX2026/KUBIX/pull/19)):
 
 | Rango | Periférico | Archivo RTL |
 |---|---|---|
-| `0x004A_0000 – 0x004A_FFFF` | Multijugador SIO | `cores/sio/rtl/perip_sio.v` |
+| `0x004B_0000 – 0x004B_FFFF` | Multijugador SIO (KUBIX) | [`rtl/cores/sio/perip_sio.v`](https://github.com/KUBIX2026/KUBIX/blob/main/rtl/cores/sio/perip_sio.v) |
+| `0x004A_0000 – 0x004A_FFFF` | Versión de desarrollo de este repositorio (`integracion/`) | [`cores/sio/rtl/perip_sio.v`](cores/sio/rtl/perip_sio.v) |
 
 Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las dos y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
 
@@ -359,14 +401,28 @@ El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`
 
 ### 12.4 Tabla de registros
 
+La dirección es `BASE + offset`, con `BASE = 0x004B_0000` en KUBIX (`0x004A_0000` en los archivos de `integracion/` de este repositorio). En este repositorio `perip_sio.v` solo decodifica `addr[3:0]`, así que `0x10`–`0x1C` son alias de `0x00`–`0x0C`; la versión de KUBIX decodifica `addr[4:0]`.
+
 | Dirección | Offset | Registro | Acceso | Bits |
 |---|---|---|---|---|
-| `0x004A_0000` | `0x00` | `CTRL` | W | `[0]` START (pulso): el maestro pide un intercambio, en el esclavo se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
-| `0x004A_0004` | `0x04` | `STATUS` | R | `[0]` BUSY: en el maestro vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en el esclavo vale 1 desde que empieza la trama hasta que se guarda o se descarta (`SHIFT`, `CHECK`, `ACCEPT`, `ERROR`). `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclavo) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestro, 0 = esclavo). `[31:6]` en 0 |
-| `0x004A_0008` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
-| `0x004A_000C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
+| `BASE + 0x00` | `0x00` | `CTRL` | W | `[0]` START (pulso): el maestro pide un intercambio, en el esclavo se ignora. La petición se guarda en `start_req` hasta que la FSM sale de `IDLE`, porque `IDLE` también espera `GAP_OK = 1`. `[1]` ACK_RX (pulso): el CPU ya leyó `RX_DATA`, baja `RX_PENDING` y `OVERRUN`. `[2]` CLR_ERR (pulso): borra `FRAME_ERR` y `TIMEOUT`. `[31:3]` reservados. Se lee como 0 |
+| `BASE + 0x04` | `0x04` | `STATUS` | R | `[0]` BUSY: en el maestro vale 1 si `start_req = 1` o si la FSM no está en `IDLE`; en el esclavo vale 1 desde que empieza la trama hasta que se guarda o se descarta (`SHIFT`, `CHECK`, `ACCEPT`, `ERROR`). `[1]` RX_PENDING: hay una trama válida sin leer en `RX_DATA`. `[2]` OVERRUN: llegó otra trama válida antes de leer la anterior (se guarda la más nueva). `[3]` FRAME_ERR: la última trama llegó con cabecera o comando inválido. `[4]` TIMEOUT: (esclavo) SC se detuvo a mitad de trama. `[5]` MASTER: rol de esta FPGA (1 = maestro, 0 = esclavo). `[31:6]` en 0 |
+| `BASE + 0x08` | `0x08` | `TX_DATA` | R/W | `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2. `[31:24]` no se usan. La cabecera `0xAA` la pone el hardware |
+| `BASE + 0x0C` | `0x0C` | `RX_DATA` | R | `[31:24]` cabecera (`0xAA`), `[23:16]` CMD, `[15:8]` DATO1, `[7:0]` DATO2 de la última trama válida |
 
 Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `RX_DATA = 0` y SC queda en reposo alto.
+
+**Registros de la versión de KUBIX** (envío automático cada 1 ms, trama `AA | 01 | NES | PS2`, ACK automático):
+
+| Offset | Registro | Contenido |
+|---|---|---|
+| `0x00` | CTRL (W) | `[2]` CLR_ERR |
+| `0x04` | STATUS (R) | `[0]` BUSY, `[3]` FRAME_ERR, `[4]` TIMEOUT, `[5]` MASTER, `[6]` ENLACE (llegan tramas válidas; baja tras 20 ms sin tramas) |
+| `0x08` / `0x0C` | TX_DATA / RX_DATA (R) | Trama que se manda / última trama válida |
+| `0x10` | NES_REMOTO (R) | Botones del NES que llegaron por el protocolo |
+| `0x14` | PS2_REMOTO (R) | Botones del teclado que llegaron por el protocolo |
+
+Como cada trama se libera sola, en KUBIX no hay `OVERRUN`: los registros siempre tienen la última trama.
 
 ### 12.5 Relación con las señales del datapath
 
@@ -406,7 +462,7 @@ Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después de
 
 ### 12.8 Uso desde C
 
-Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las dos FPGAs y al arrancar lee `STATUS.MASTER` para saber si es maestro o esclavo.
+Se llama una vez por frame, durante el VBLANK (ver sección 13.3). El mismo firmware corre en las dos FPGAs y al arrancar lee `STATUS.MASTER` para saber si es maestro o esclavo.
 
 Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del controlador multijugador de Red): las dos consolas intercambian el comando `0xF1` con los códigos `0xFF` y `0xEE`. El maestro repite el intercambio hasta recibir la respuesta (conexión establecida) o hasta agotar los intentos (error / desconexión). Esto lo hace `hw_sio_handshake()`.
 
@@ -420,7 +476,9 @@ Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del con
 1. Mantener `TX_DATA` actualizado con su estado, que se envía en la siguiente trama que inicie el maestro.
 2. Si `STATUS.RX_PENDING = 1`, leer `RX_DATA` y escribir `CTRL = ACK_RX`.
 
-El driver está en `cores/sio/firmware/hwsio.c`. Las direcciones y los bits van en `peripheral_registers.h` y los prototipos en `femtorv32.h`, siguiendo el mismo patrón del driver del PS/2 en `libfemtorv`. La prueba en C es `cores/sio/firmware/test_sio.c`: el mismo programa corre en las dos FPGAs y se simuló con dos SoC completos (maestro a 25 MHz y esclavo a 27 MHz) sin fallas. La integración al SoC está explicada en `integracion/README.md`.
+El driver está en [`cores/sio/firmware/hwsio.c`](cores/sio/firmware/hwsio.c). Las direcciones y los bits van en [`sio_registros.h`](cores/sio/firmware/sio_registros.h) y los prototipos en [`sio_prototipos.h`](cores/sio/firmware/sio_prototipos.h). Funciones: `hw_sio_cargar()`, `hw_sio_intercambio()`, `hw_sio_recibir()`, `hw_sio_handshake()` y `hw_sio_borrar_errores()`; para dos pantallas en una FPGA, [`hwsio_par.c`](cores/sio/firmware/hwsio_par.c). La prueba en C es [`cores/sio/firmware/test_sio.c`](cores/sio/firmware/test_sio.c): el mismo programa corre en las dos FPGAs y se simuló con dos SoC completos (maestro a 25 MHz y esclavo a 27 MHz) sin fallas. La integración al SoC está explicada en [`integracion/README.md`](integracion/README.md).
+
+En KUBIX, como el periférico manda y recibe solo, el firmware no necesita driver: lee `SIO_NES`, `SIO_PS2` y el bit ENLACE de `STATUS` (programa [`sio_test.c`](https://github.com/KUBIX2026/KUBIX/blob/main/firmware/PROGRAMS/sio_test.c)).
 
 
 ## 13. Coordinación e Impacto en otros módulos
@@ -441,21 +499,26 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 
 ### 13.4 Equipo de `UART` y otros protocolos (`I2C_Master`, `spi_flash_ctrl`)
 *   **Dificultad:** Todos los módulos de comunicación necesitan conectar cables físicos a los pines de expansión de la FPGA. Si no nos hablamos, podríamos terminar asignando los mismos pines en el archivo de restricciones (`.cst`) para el TX del UART o el I2C, y para el reloj `SC` de nuestro SIO, causando un cortocircuito lógico.
-*   **Solución:** Al abandonar nosotros el protocolo UART y usar SIO, ya liberamos carga en el bus y evitamos duplicar módulos. Para solucionar el tema físico, crearemos un documento compartido del "Pinout" general del proyecto para reservar oficialmente nuestros 3 pines físicos (`SC`, `SI`, `SO`) y asegurar que ningún otro grupo los intente usar.
-
-MAX7219.
+*   **Solución:** Al abandonar nosotros el protocolo UART y usar SIO, ya liberamos carga en el bus y evitamos duplicar módulos. Para solucionar el tema físico, crearemos un documento compartido del "Pinout" general del proyecto para reservar oficialmente nuestros 3 pines físicos (`SC`, `SI`, `SO`) y asegurar que ningún otro grupo los intente usar. En la Tang Nano 9K los pines del SIO quedaron en **72 (SC), 73 (SO) y 74 (SI)**.
 
 ## 14. Implementación en una sola FPGA
 
-La arquitectura definitiva del sistema multijugador de KUBIX utiliza una única FPGA y un procesador FemtoRV32, encargado de gestionar dos nodos SIO internos, configurados como maestro (P1) y esclavo (P2).
+La consola KUBIX quedó con **una sola FPGA y una sola pantalla**. Como el protocolo es maestro-esclavo, para usarlo en una sola placa se ponen los dos nodos (maestro y esclavo) dentro de la misma FPGA, unidos con los tres hilos del protocolo (`SC`, maestro→esclavo y esclavo→maestro). La comunicación sigue siendo síncrona **Full-Duplex** con tramas de **32 bits**.
 
-El módulo [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v) integra ambos nodos, conservando la comunicación síncrona **Full-Duplex** y el intercambio de tramas de **32 bits**, sin requerir conexiones físicas entre diferentes FPGA.
+Hubo dos versiones de esta idea:
 
-### 14.1 Arquitectura del sistema
+| | Diseño A (este repositorio) | Versión de KUBIX |
+|---|---|---|
+| Módulo | [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v): dos nodos en un periférico, `addr[4]` elige maestro (0x00–0x0C) o esclavo (0x10–0x1C) | Dos `perip_sio` en el `SOC.v`: `sio0` (maestro, el que ve el CPU) y `sio1` (esclavo interno, sin dirección) |
+| Quién arma las tramas | El firmware (`hwsio_par.c`) | El hardware, cada 1 ms |
+| Qué viaja | Lo que el juego cargue (`CMD`, `DATO1`, `DATO2`) | El estado de los controles: `AA \| 01 \| NES \| PS2` |
+| Uso | Pensado para dos pantallas en una placa | Pong modo MULTI: las flechas del jugador 2 viajan por el protocolo |
+
+### 14.1 Diseño A: `perip_sio_par`
 
 ![Arquitectura del sistema](Diagramas/Arquitectura_SIO_una_FPGA.png)
 
-Ambos nodos comparten el reloj y reset del sistema. El maestro genera `SC`, mientras que las señales `m2e` y `e2m` permiten el intercambio bidireccional de datos.
+Ambos nodos comparten el reloj y reset del sistema. El maestro genera `SC`, mientras que las señales `m2e` y `e2m` permiten el intercambio bidireccional de datos. Los tres hilos también salen a pines (`dbg_*`) para medirlos.
 
 | Parámetro | Especificación |
 |---|---|
@@ -467,10 +530,6 @@ Ambos nodos comparten el reloj y reset del sistema. El maestro genera `SC`, mien
 | Tiempo nominal por trama | 320 µs |
 | Interfaz | MMIO / CSR |
 
-### 14.2 Archivos de implementación
-
-La arquitectura reutiliza los módulos RTL existentes y el firmware desarrollado en C.
-
 | Archivo | Función |
 |---|---|
 | [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v) | Interconexión de los nodos SIO. |
@@ -480,14 +539,46 @@ La arquitectura reutiliza los módulos RTL existentes y el firmware desarrollado
 | [`test_sio_par.c`](cores/sio/firmware/test_sio_par.c) | Firmware de prueba. |
 | [`bench_sio_par.v`](integracion/una_fpga/bench_sio_par.v) | Banco de simulación del SoC. |
 
+### 14.2 Versión de KUBIX: dos `perip_sio` dentro de la FPGA
+
+```
+            SC (100 kHz, lo genera el maestro)
+ sio0     ───────────────────────────────▶   sio1
+ MAESTRO  SO ─────────────────────────▶ SI   ESCLAVO
+ (CPU)    SI ◀───────────────────────── SO   (flechas del teclado)
+```
+
+- `sio0` es el periférico que ve el CPU en `0x004B_0000`. `sio1` no tiene dirección: solo manda los botones del jugador 2.
+- Las flechas del teclado llegan con el prefijo `E0` y el periférico PS/2 de la consola no las usa, por eso un módulo propio (`sio_flechas.v`) las lee de los mismos pines y se las pasa a `sio1`.
+- En Pong modo MULTI el jugador 2 se lee de `SIO_PS2`, o sea, después de pasar por el protocolo. En modo LOCAL se lee el teclado directo.
+- Los pines 72, 73 y 74 sacan `SC`, maestro→esclavo y esclavo→maestro para verlos con el analizador lógico.
+- El mismo `SOC.v` sirve para dos placas con cable (`make NANO9K.synth SIO_ROL=maestro` o `SIO_ROL=esclavo`).
+
+Estado: simulada con el SoC completo (W/S y flechas en el mismo teclado, 0 fallas) y sintetizada para la Tang Nano 9K a 27 MHz. En `main` de KUBIX está la versión de dos placas ([PR #19](https://github.com/KUBIX2026/KUBIX/pull/19)); la de una placa está pendiente de entrar.
+
 ### 14.3 Simulación y resultados
 
 La simulación verifica el funcionamiento conjunto del procesador, el firmware y los dos nodos SIO.
 
-- [Implementación en una sola FPGA](integracion/una_fpga)
+| Banco | Qué prueba | Resultado |
+|---|---|---|
+| [`integracion/una_fpga/bench_sio_par.v`](integracion/una_fpga/bench_sio_par.v) | SoC con `perip_sio_par` y `test_sio_par.c` | [`resultado_sim.txt`](integracion/una_fpga/resultado_sim.txt) |
+| [`integracion/varias_fpga/bench_sio.v`](integracion/varias_fpga/bench_sio.v) | Dos SoC completos (maestro y esclavo con relojes distintos) y `test_sio.c` | [`resultado_sim.txt`](integracion/varias_fpga/resultado_sim.txt) |
+
+### 14.4 Prueba en la placa (Tang Nano 9K)
+
+Se probó el protocolo en una Tang Nano 9K sola, con un bitstream de demostración que usa los mismos `perip_sio` y `sio_*`, sin CPU: el esclavo manda `AA | 01 | contador | botón S2` y el maestro muestra lo que recibe en los LEDs y por la UART (115200). El botón S1 corta la línea esclavo→maestro, como un cable suelto.
+
+| Acción | Terminal | LEDs |
+|---|---|---|
+| Nada | `AA 01 03 00 E1` (el contador sube cada 0,5 s) | LED0 (ENLACE) prendido, LED2 a LED5 cuentan |
+| Presionar S2 | el último byte pasa a `10` | se prende LED1 |
+| Mantener S1 | `00 00 00 00 E0` (ENLACE cae a los 20 ms) | se apagan |
+| Soltar S1 | vuelve `AA 01 ... E1` | vuelven a contar |
+
+Video de una prueba anterior (3 de diciembre): [`videos/WhatsApp Video 2026-12-03 at 11.40.12 AM.mp4`](videos/WhatsApp%20Video%202026-12-03%20at%2011.40.12%20AM.mp4).
 
 ---
-
 
 ### Integración y verificación conjunta
 
@@ -505,6 +596,15 @@ La verificación contempló los siguientes aspectos:
 
 Se utilizaron testbenches con comprobaciones automáticas y formas de onda para su análisis mediante GTKWave.
 
+| Testbench | Responsable | Resultado |
+|---|---|---|
+| [`sio_count_TB.v`](cores/sio/rtl/sio_count_TB.v) | Isaías Gallardo | 0 fallas |
+| [`sio_tx_TB.v`](cores/sio/rtl/sio_tx_TB.v) | Isaías Gallardo | 0 fallas |
+| [`sio_ctrl_TB.v`](cores/sio/rtl/sio_ctrl_TB.v) | Dania Pérez | 0 fallas |
+| [`sio_rx_TB.v`](cores/sio/rtl/sio_rx_TB.v) | Julián Gómez | 32 verificaciones, 0 fallas |
+| [`sio_timing_TB.v`](cores/sio/rtl/sio_timing_TB.v) | Cristian Rojas | 0 fallas |
+| [`sio_top_TB.v`](cores/sio/rtl/sio_top_TB.v) | Cristian Rojas | 0 fallas (maestro y esclavo completos: tramas, handshake, OVERRUN, comando inválido, ruido en SC, cable suelto) |
+
 Los resultados registrados respaldan el funcionamiento lógico del protocolo SIO en las arquitecturas de dos FPGA y una sola FPGA.
 
 La validación física y la verificación de recursos y temporización del sistema completo corresponden a la integración final de KUBIX.
@@ -515,6 +615,53 @@ La validación física y la verificación de recursos y temporización del siste
 - [Integración al SoC](integracion/README.md)
 - [Implementación en dos FPGA](integracion/varias_fpga/)
 - [Implementación en una sola FPGA](integracion/una_fpga/)
+
+## 15. Cómo correr las simulaciones
+
+Se necesita Icarus Verilog (`iverilog`) y, para ver las ondas, GTKWave.
+
+```bash
+git clone https://github.com/KUBIX2026/MultijugadorRed.git
+cd MultijugadorRed/cores/sio/rtl
+
+# núcleo completo: maestro y esclavo
+iverilog -g2012 -o sio_top_sim sio_top_TB.v sio_top.v sio_timing.v sio_ctrl.v sio_tx.v sio_count.v sio_rx.v
+vvp sio_top_sim
+gtkwave sio_top_TB.vcd &
+
+# un módulo solo, por ejemplo el receptor
+iverilog -g2012 -o sio_rx_sim sio_rx_TB.v sio_rx.v
+vvp sio_rx_sim
+```
+
+Cada banco termina con `RESULTADO: 0 fallas`.
+
+## Otras figuras del repositorio
+
+Figuras de investigación, comparaciones y versiones anteriores que no aparecen arriba, para que no haya que buscarlas en las carpetas.
+
+| Figura | Archivo |
+|---|---|
+| Intercambio bit a bit, paso 1: estado inicial (versión en fondo oscuro) | [`imagenes/1.png`](imagenes/1.png) |
+| Intercambio bit a bit, paso 2: primer flanco de bajada (fondo oscuro) | [`imagenes/2.png`](imagenes/2.png) |
+| Dos Game Boy conectadas | [`imagenes/2Nintendos_GameBoy_Conectadas.JPG`](imagenes/2Nintendos_GameBoy_Conectadas.JPG) |
+| Primer flanco de subida (versión en jpg) | [`imagenes/3(3).jpg`](imagenes/3%283%29.jpg) |
+| Intercambio bit a bit, paso 3: primer flanco de subida (fondo oscuro) | [`imagenes/3.png`](imagenes/3.png) |
+| Segundo flanco de bajada (versión en jpg) | [`imagenes/4(4).jpg`](imagenes/4%284%29.jpg) |
+| Intercambio bit a bit, paso 4: segundo flanco de bajada (fondo oscuro) | [`imagenes/4.png`](imagenes/4.png) |
+| Segundo flanco de subida (versión en jpg) | [`imagenes/5(5).jpg`](imagenes/5%285%29.jpg) |
+| Intercambio bit a bit, paso 5: segundo flanco de subida (fondo oscuro) | [`imagenes/5.png`](imagenes/5.png) |
+| Tabla de comandos para Pong (versión en texto) | [`imagenes/Comandos_pong.png`](imagenes/Comandos_pong.png) |
+| Dos consolas Game Boy conectadas (foto) | [`imagenes/Dos consolas Game Boy conectadas.JPG`](imagenes/Dos%20consolas%20Game%20Boy%20conectadas.JPG) |
+| Formato de trama UART (comparación) | [`imagenes/Formato_UART.png`](imagenes/Formato_UART.png) |
+| Conectores del Cable Link (foto) | [`imagenes/Pines_Cable_Link.png`](imagenes/Pines_Cable_Link.png) |
+| Proceso de intercambio entre maestro y esclavo (borrador) | [`imagenes/Proceso de Intercambio.png`](imagenes/Proceso%20de%20Intercambio.png) |
+| Comunicación asíncrona (comparación) | [`imagenes/comunicacion_asincrona.png`](imagenes/comunicacion_asincrona.png) |
+| Conexión UART (comparación) | [`imagenes/conexion_uart.png`](imagenes/conexion_uart.png) |
+| Diagrama de tiempos del SIO | [`imagenes/sio_timing_chart.png`](imagenes/sio_timing_chart.png) |
+| Tipos de comunicación serie | [`imagenes/tipos_comunicacion.png`](imagenes/tipos_comunicacion.png) |
+| Transmisión UART (comparación) | [`imagenes/transmision_uart.png`](imagenes/transmision_uart.png) |
+| Forma de onda del Cable Link de Game Boy (intercambio de 1 byte) | [`imagenes/waveform_nintendo_link.png`](imagenes/waveform_nintendo_link.png) |
 
 ## Referencias
 

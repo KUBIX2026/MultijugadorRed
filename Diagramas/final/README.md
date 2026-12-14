@@ -6,17 +6,23 @@ Este directorio presenta los artefactos de diseño definitivos del protocolo mae
 
 ## 1. Diagrama de Caja Negra
 <!-- Responsable: Dania Pérez -->
-![Caja Negra SIO](./01_caja_negra.png)
+![Diagrama Caja Negra](../Caja_negra.png)
 
-*Descripción pendiente: (Explicar entradas DATA_IN[23:0], START, SI, SC_IN y salidas DATA_OUT[31:0], DONE, FRAME_ERROR, SO, SC_OUT).*
+El diagrama de caja negra representa la interfaz funcional del módulo SIO maestro-esclavo. El sistema recibe 24 bits de información útil, incorpora la cabecera 0xAA y realiza el intercambio serial síncrono de una trama de 32 bits mediante las señales SI, SO, SC_IN y SC_OUT.
 
+Como resultado, entrega la trama recibida en DATA_OUT e indica la finalización del intercambio o la detección de errores mediante las señales DONE y FRAME_ERROR.
 ---
 
 ## 2. Arquitectura General (Maestro – Esclavo)
 <!-- Responsable: Dania Pérez -->
-![Arquitectura Maestro Esclavo](./02_arquitectura_maestro_esclavo.png)
+![Diagrama de Arquitectura](../Arquitectura.png)
 
-*Descripción pendiente: (Explicar la comunicación síncrona full-duplex a 100 kHz, cruce de líneas SO/SI, reloj SC y referencia GND).*
+El diagrama representa la arquitectura del protocolo **SIO síncrono Full-Duplex**, en la cual cada nodo dispone de un registro de transmisión (`TX`), un registro de recepción (`RX`) y una unidad de control.
+
+El maestro genera la señal de reloj `SC`, sincronizando el intercambio simultáneo de información mediante las líneas `SO` y `SI`. Esta comunicación permite compartir los controles y estados del juego entre ambos jugadores.
+
+> [!NOTE]
+> En la implementación definitiva de una sola FPGA, los nodos maestro y esclavo se interconectan internamente, conservando la arquitectura y el funcionamiento del protocolo SIO.
 
 ---
 

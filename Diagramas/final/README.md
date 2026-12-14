@@ -34,7 +34,7 @@ El maestro genera la señal de reloj `SC`, sincronizando el intercambio simultá
 
 ## 4. Máquina de Estados Finitos (FSM Unificada)
 <!-- Responsable: Julián Gómez -->
-![FSM 32 bits](./04_fsm_unificada_32bits.png)
+![FSM 32 bits](./04_fsm_unificada_32bits.png.)
 
 *Descripción pendiente: (Explicar los 7 estados: CARGAR, ENVIAR, RECIBIR, VALIDAR, GUARDAR, ERROR y FINISH).*
 

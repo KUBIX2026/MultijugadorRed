@@ -9,7 +9,7 @@ Módulo de comunicación síncrona Maestro-Esclavo basado en el protocolo SIO (S
 4. [Comandos y la solución al Polling](#4-comandos-y-la-solución-al-polling)
 5. [Funcionamiento del SIO: intercambio de datos bit a bit](#5-funcionamiento-del-sio-intercambio-de-datos-bit-a-bit)
 6. [Intercambio completo de un byte](#6intercambio-completo-de-un-byte)
-7. [Diagrama de flujo del controlador multijugador de Red](#7diagrama-de-flujo-del-controlador-multijugador-de-red)
+7. [Arquitectura y diseño funcional del protocolo SIO](#7arquitectura-y-diseño-funcional-del-protocolo-sio)
 8. [Diagrama de Flujo de Señales](#8-diagrama-de-flujo-de-señales)
 9. [Máquina de estados del protocolo SIO](#9-máquina-de-estados-del-protocolo-sio)
 10. [DATAPATH](#10-datapath)
@@ -18,7 +18,6 @@ Módulo de comunicación síncrona Maestro-Esclavo basado en el protocolo SIO (S
 13. [Coordinación e Impacto en otros módulos](#13-coordinación-e-impacto-en-otros-módulos)
 14. [Implementación en una sola FPGA](#14-implementación-en-una-sola-fpga)
 
-- [Acuerdos de implementación](#acuerdos-de-implementación)
 - [Integración y verificación conjunta](#integración-y-verificación-conjunta)
 - [Referencias](#referencias)
 
@@ -240,9 +239,25 @@ El ejemplo muestra un byte, pero en nuestro diseño el mismo procedimiento se re
 
 <img width="946" height="142" alt="image" src="https://github.com/user-attachments/assets/a2a970bb-6578-4d49-9133-a6ee20b7013d" />
 
-## 7.Diagrama de flujo del controlador multijugador de Red 
+## 7.Arquitectura y diseño funcional del protocolo SIO
+
+### 7.1 Diagrama de arquitectura
+
+![Diagrama de arquitectura](Diagramas/Arquitectura.png)
+
+> **Nota:** Organización general del sistema y la interconexión entre sus bloques principales.
+
+### 7.2 Diagrama de caja negra
+
+![Diagrama de caja negra](Diagramas/Caja_negra.png)
+
+> **Nota:** Representa las entradas y salidas principales del módulo SIO dentro del sistema.
+
+### 7.3 Diagrama de flujo del controlador multijugador de Red
+
 Se describe el funcionamiento del sistema de comunicación multijugador implementado entre dos FPGA mediante un protocolo SIO síncrono con arquitectura Maestro–Esclavo. El propósito del controlador es permitir el intercambio de información asociada al estado del juego entre dos consolas con pantallas independientes, manteniendo la sincronización de los jugadores durante la ejecución del videojuego.
-![Texto alternativo](imagenes/Diagrama_flujo.png)
+
+![Diagrama de flujo del controlador](imagenes/Diagrama_flujo.png)
 
 ## 8. Diagrama de Flujo de Señales
 
@@ -297,6 +312,8 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 
 ## 10. DATAPATH
 <img width="216" height="271" alt="imagen" src="https://github.com/user-attachments/assets/fac1a771-8abb-46da-888a-89479ebc3ba0" />
+
+
 La ruta de datos se obtiene identificando los elementos de hardware que ejecutan las operaciones del algoritmo:  TX y RX, y contador
 Se utiliza una correspondencia entre el diagrama de flujo, la máquina de estados y la ruta de datos, facilitando la identificación de las operaciones y su relación con los elementos de hardware.
 
@@ -426,6 +443,8 @@ Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo in
 *   **Dificultad:** Todos los módulos de comunicación necesitan conectar cables físicos a los pines de expansión de la FPGA. Si no nos hablamos, podríamos terminar asignando los mismos pines en el archivo de restricciones (`.cst`) para el TX del UART o el I2C, y para el reloj `SC` de nuestro SIO, causando un cortocircuito lógico.
 *   **Solución:** Al abandonar nosotros el protocolo UART y usar SIO, ya liberamos carga en el bus y evitamos duplicar módulos. Para solucionar el tema físico, crearemos un documento compartido del "Pinout" general del proyecto para reservar oficialmente nuestros 3 pines físicos (`SC`, `SI`, `SO`) y asegurar que ningún otro grupo los intente usar.
 
+MAX7219.
+
 ## 14. Implementación en una sola FPGA
 
 La arquitectura definitiva del sistema multijugador de KUBIX utiliza una única FPGA y un procesador FemtoRV32, encargado de gestionar dos nodos SIO internos, configurados como maestro (P1) y esclavo (P2).
@@ -434,34 +453,7 @@ El módulo [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v) integra ambos nodo
 
 ### 14.1 Arquitectura del sistema
 
-```mermaid
-flowchart TD
-    subgraph FPGA["FPGA ÚNICA"]
-        CPU["FemtoRV32"]
-        BUS["Bus MMIO / CSR"]
-        CPU <--> BUS
-
-        subgraph SIO["perip_sio_par.v"]
-            DEC["Selector de banco - addr[4]"]
-            M["Maestro P1<br/>perip_sio"]
-            E["Esclavo P2<br/>perip_sio"]
-
-            DEC <--> M
-            DEC <--> E
-
-            M -->|SC| E
-            M -->|m2e| E
-            E -->|e2m| M
-        end
-
-        BUS <--> DEC
-        CLK["clk / reset"] --> M
-        CLK --> E
-    end
-
-    style M fill:#d8e5f5,color:#000
-    style E fill:#cce5dc,color:#000
-```
+![Arquitectura del sistema](Diagramas/Arquitectura_SIO_una_FPGA.png)
 
 Ambos nodos comparten el reloj y reset del sistema. El maestro genera `SC`, mientras que las señales `m2e` y `e2m` permiten el intercambio bidireccional de datos.
 
@@ -475,44 +467,7 @@ Ambos nodos comparten el reloj y reset del sistema. El maestro genera `SC`, mien
 | Tiempo nominal por trama | 320 µs |
 | Interfaz | MMIO / CSR |
 
-### 14.2 Funcionamiento e interfaz MMIO
-
-El procesador controla ambos nodos mediante bancos independientes de registros, seleccionados por el bit `addr[4]`.
-
-```mermaid
-sequenceDiagram
-    participant CPU as FemtoRV32
-    participant M as Maestro P1
-    participant E as Esclavo P2
-
-    CPU->>M: Cargar TX_DATA
-    CPU->>E: Cargar TX_DATA
-    CPU->>M: START
-
-    loop 32 ciclos de SC
-        M->>E: Transmisión m2e
-        E->>M: Transmisión e2m
-    end
-
-    Note over M,E: Validación y COMMIT
-
-    CPU->>M: Consultar STATUS y leer RX_DATA
-    CPU->>E: Consultar STATUS y leer RX_DATA
-    CPU->>M: ACK_RX
-    CPU->>E: ACK_RX
-```
-
-| Registro | P1 - Maestro | P2 - Esclavo |
-|---|---|---|
-| CTRL | `0x004A0000` | `0x004A0010` |
-| STATUS | `0x004A0004` | `0x004A0014` |
-| TX_DATA | `0x004A0008` | `0x004A0018` |
-| RX_DATA | `0x004A000C` | `0x004A001C` |
-
-> [!IMPORTANT]
-> La dirección base corresponde al SoC de prueba. Su asignación definitiva debe coordinarse con el integrador de KUBIX debido al conflicto identificado con MAX7219.
-
-### 14.3 Archivos de implementación
+### 14.2 Archivos de implementación
 
 La arquitectura reutiliza los módulos RTL existentes y el firmware desarrollado en C.
 
@@ -525,33 +480,41 @@ La arquitectura reutiliza los módulos RTL existentes y el firmware desarrollado
 | [`test_sio_par.c`](cores/sio/firmware/test_sio_par.c) | Firmware de prueba. |
 | [`bench_sio_par.v`](integracion/una_fpga/bench_sio_par.v) | Banco de simulación del SoC. |
 
-### 14.4 Simulación y resultados
+### 14.3 Simulación y resultados
 
 La simulación verifica el funcionamiento conjunto del procesador, el firmware y los dos nodos SIO.
+
 - [Implementación en una sola FPGA](integracion/una_fpga)
 
 ---
 
 
-### Acuerdos de implementación
-
-Antes de programar se definirán los nombres, anchos, polaridades y condiciones de activación de las señales compartidas. Se utilizará una trama de 32 bits formada por cabecera, comando y dos bytes de datos.
-
-Todos los registros utilizarán `clk_sys` local. Los eventos de SC se manejarán mediante habilitaciones: transmisión en la bajada y recepción en la subida. Cualquier cambio que afecte las interfaces o la FSM deberá revisarse con el grupo.
-
 ### Integración y verificación conjunta
 
-Cada integrante entregará su módulo acompañado de pruebas y una explicación de sus resultados. Una vez verificadas las partes, los cuatro integrantes participarán en la integración de un maestro y un esclavo simulados.
+La integración del protocolo SIO se realizó a partir de los módulos RTL desarrollados por los cuatro integrantes del equipo. Cada módulo fue acompañado de pruebas individuales para verificar su funcionamiento antes de la integración del sistema.
 
-Las pruebas conjuntas incluirán:
+La verificación contempló los siguientes aspectos:
 
-- Intercambio simultáneo de datos en ambos sentidos.
-- Transferencias completas de 32 bits y transmisiones consecutivas.
-- Cabeceras y comandos inválidos.
-- Reinicio durante una transferencia y recuperación del enlace.
-- Recepción pendiente de lectura y activación de `OVERRUN`.
+- Intercambio simultáneo de información en ambos sentidos.
+- Transferencias completas y consecutivas de 32 bits.
+- Validación de cabeceras y comandos.
+- Detección de errores y condiciones de tiempo de espera.
+- Recepción pendiente y activación de `OVERRUN`.
+- Confirmación de lectura mediante `ACK_RX`.
+- Integración hardware-software con el procesador FemtoRV32.
 
-Las formas de onda se revisarán en GTKWave y los testbenches incluirán comprobaciones automáticas. Finalmente, el grupo realizará la síntesis para revisar recursos, advertencias y temporización.
+Se utilizaron testbenches con comprobaciones automáticas y formas de onda para su análisis mediante GTKWave.
+
+Los resultados registrados respaldan el funcionamiento lógico del protocolo SIO en las arquitecturas de dos FPGA y una sola FPGA.
+
+La validación física y la verificación de recursos y temporización del sistema completo corresponden a la integración final de KUBIX.
+
+**Documentación y evidencias:**
+
+- [Módulos RTL y testbenches](cores/sio/rtl/)
+- [Integración al SoC](integracion/README.md)
+- [Implementación en dos FPGA](integracion/varias_fpga/)
+- [Implementación en una sola FPGA](integracion/una_fpga/)
 
 ## Referencias
 

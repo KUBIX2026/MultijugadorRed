@@ -296,6 +296,8 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 > En la implementación RTL, las etapas `ENVIAR` y `RECIBIR` se integran en el estado `SHIFT`, mientras que `FINISH` representa el retorno a la condición de espera.
 
 ## 10. DATAPATH
+<img width="216" height="271" alt="imagen" src="https://github.com/user-attachments/assets/fac1a771-8abb-46da-888a-89479ebc3ba0" />
+
 
 ## 11. Módulos RTL en Verilog
 

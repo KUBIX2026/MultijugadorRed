@@ -1,6 +1,27 @@
 # Multijugador SIO (Maestro-Esclavo)
 Módulo de comunicación síncrona Maestro-Esclavo basado en el protocolo SIO (Serial I/O) para la interconexión multijugador entre FPGAs. Proyecto integrador de consola retro SoC (RISC-V) - Digital 1.
 
+## Tabla de contenido
+
+1. [Objetivo](#1-objetivo)
+2. [Comunicación mediante SIO (Serial I/O)](#2-comunicación-mediante-sio-serial-io)
+3. [Estructura de la Trama (Payload)](#3-estructura-de-la-trama-payload)
+4. [Comandos y la solución al Polling](#4-comandos-y-la-solución-al-polling)
+5. [Funcionamiento del SIO: intercambio de datos bit a bit](#5-funcionamiento-del-sio-intercambio-de-datos-bit-a-bit)
+6. [Intercambio completo de un byte](#6intercambio-completo-de-un-byte)
+7. [Diagrama de flujo del controlador multijugador de Red](#7diagrama-de-flujo-del-controlador-multijugador-de-red)
+8. [Diagrama de Flujo de Señales](#8-diagrama-de-flujo-de-señales)
+9. [Máquina de estados del protocolo SIO](#9-máquina-de-estados-del-protocolo-sio)
+10. [DATAPATH](#10-datapath)
+11. [Módulos RTL en Verilog](#11-módulos-rtl-en-verilog)
+12. [Registros CSR (mapa de memoria)](#12-registros-csr-mapa-de-memoria)
+13. [Coordinación e Impacto en otros módulos](#13-coordinación-e-impacto-en-otros-módulos)
+14. [Implementación en una sola FPGA](#14-implementación-en-una-sola-fpga)
+
+- [Acuerdos de implementación](#acuerdos-de-implementación)
+- [Integración y verificación conjunta](#integración-y-verificación-conjunta)
+- [Referencias](#referencias)
+
 # Protocolo de comunicación
 
 ## 1. Objetivo
@@ -219,11 +240,11 @@ El ejemplo muestra un byte, pero en nuestro diseño el mismo procedimiento se re
 
 <img width="946" height="142" alt="image" src="https://github.com/user-attachments/assets/a2a970bb-6578-4d49-9133-a6ee20b7013d" />
 
-## Diagrama de flujo del controlador multijugador de Red 
+## 7.Diagrama de flujo del controlador multijugador de Red 
 Se describe el funcionamiento del sistema de comunicación multijugador implementado entre dos FPGA mediante un protocolo SIO síncrono con arquitectura Maestro–Esclavo. El propósito del controlador es permitir el intercambio de información asociada al estado del juego entre dos consolas con pantallas independientes, manteniendo la sincronización de los jugadores durante la ejecución del videojuego.
 ![Texto alternativo](imagenes/Diagrama_flujo.png)
 
-## 7. Diagrama de Flujo de Señales
+## 8. Diagrama de Flujo de Señales
 
 ![Diagrama de Flujo de Señales](Diagramas/Flujo%20de%20se%C3%B1ales.drawio.png)
 
@@ -247,7 +268,7 @@ El diagrama describe el intercambio simultáneo de una trama de **32 bits** medi
 
 ---
 
-## 8. Máquina de estados del protocolo SIO
+## 9. Máquina de estados del protocolo SIO
 
 ![Máquina de estados del protocolo SIO](Diagramas/Maquina_estados.png)
 
@@ -274,9 +295,9 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 > [!IMPORTANT]
 > En la implementación RTL, las etapas `ENVIAR` y `RECIBIR` se integran en el estado `SHIFT`, mientras que `FINISH` representa el retorno a la condición de espera.
 
-## 9. DATAPATH
+## 10. DATAPATH
 
-## 10. Módulos RTL en Verilog
+## 11. Módulos RTL en Verilog
 
 | Archivo | Responsabilidad |
 |---|---|
@@ -290,9 +311,9 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 
 En KUBIX-main los módulos están en `rtl/cores/sio/`. El repositorio de desarrollo MultijugadorRed usa la ruta `cores/sio/rtl/` según el documento inicial. No se presupone que ambas versiones sean idénticas.
 
-## 11. Registros CSR (mapa de memoria)
+## 12. Registros CSR (mapa de memoria)
 
-### 11.1 Topología y roles
+### 12.1 Topología y roles
 
 Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el esclavo.
 
@@ -301,7 +322,7 @@ Cada enlace SIO une dos FPGAs en una pareja fija: una es el maestro y la otra el
 - Como el rol es fijo, nunca puede haber dos maestros manejando la misma línea SC, y tampoco hace falta pin de selección (CS).
 - En el maestro el pin SC siempre es salida y en el esclavo siempre es entrada, así que no se necesita lógica *tri-state*.
 
-### 11.2 Dirección base
+### 12.2 Dirección base
 
 En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van de `0x0040_0000` (UART, `cs5`) a `0x0048_0000` (PS/2, `cs9`). La ventana `0x0049_0000` (`cs10`) ya la usan los grupos de NES y mouse PS/2, así que el multijugador queda en la siguiente libre, `0x004A_0000` con `cs11`:
 
@@ -311,11 +332,11 @@ En el SoC de clase el decodificador usa `mem_addr[31:16]` y los periféricos van
 
 Como cada FPGA tiene su propio SoC, el periférico queda en la misma dirección en las dos y el firmware es el mismo. Lo único que cambia es el rol que se lee en `STATUS.MASTER`.
 
-### 11.3 Interfaz con el bus
+### 12.3 Interfaz con el bus
 
 El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`, `reset`, `d_in[31:0]`, `cs`, `addr[4:0]`, `rd`, `wr`, `d_out[31:0]`). El decodificador genera `cs` y entrega en `addr` la dirección local. `d_in` viene de `mem_wdata` y la lectura de `d_out` es registrada, igual que en el periférico PS/2. Solo se hacen accesos de 32 bits.
 
-### 11.4 Tabla de registros
+### 12.4 Tabla de registros
 
 | Dirección | Offset | Registro | Acceso | Bits |
 |---|---|---|---|---|
@@ -326,7 +347,7 @@ El periférico usa los mismos puertos que los demás periféricos del SoC (`clk`
 
 Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `RX_DATA = 0` y SC queda en reposo alto.
 
-### 11.5 Relación con las señales del datapath
+### 12.5 Relación con las señales del datapath
 
 | Bit CSR | Señal interna | Módulo |
 |---|---|---|
@@ -341,13 +362,13 @@ Después de `rst`: `STATUS` queda en 0 excepto el bit `MASTER`, `TX_DATA = 0`, `
 | `TX_DATA` | registro que se copia al registro de desplazamiento en `LOAD` (maestro) o `READY` (esclavo) | `sio_tx.v` |
 | `RX_DATA` | `rx_frame` (`RX_FRAME` en el datapath) | `sio_rx.v` |
 
-### 11.6 Trama
+### 12.6 Trama
 
 32 bits (4 bytes), MSB primero: `0xAA | CMD | DATO1 | DATO2`. El contador de `sio_count.v` va de 0 a 31 y `LAST` se activa en el bit 31.
 
 Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después del GAP (SC quieto en alto) y se cuentan exactamente 32 bits, entonces la cabecera se reconoce por su posición. Por eso, si un dato vale `0xAA` (por ejemplo una coordenada en 170), no se confunde con la cabecera.
 
-### 11.7 Casos de error
+### 12.7 Casos de error
 
 | Caso | Qué pasa |
 |---|---|
@@ -362,7 +383,7 @@ Ojo: el receptor no busca el `0xAA` entre los bits. La trama empieza después de
 
 `FRAME_ERR` y `TIMEOUT` se quedan en 1 hasta escribir `CLR_ERR`. `RX_PENDING` y `OVERRUN` se borran con `ACK_RX`.
 
-### 11.8 Uso desde C
+### 12.8 Uso desde C
 
 Se llama una vez por frame, durante el VBLANK (ver sección 8.3). El mismo firmware corre en las dos FPGAs y al arrancar lee `STATUS.MASTER` para saber si es maestro o esclavo.
 
@@ -381,49 +402,132 @@ Antes de empezar el juego se hace el handshake (ver el diagrama de flujo del con
 El driver está en `cores/sio/firmware/hwsio.c`. Las direcciones y los bits van en `peripheral_registers.h` y los prototipos en `femtorv32.h`, siguiendo el mismo patrón del driver del PS/2 en `libfemtorv`. La prueba en C es `cores/sio/firmware/test_sio.c`: el mismo programa corre en las dos FPGAs y se simuló con dos SoC completos (maestro a 25 MHz y esclavo a 27 MHz) sin fallas. La integración al SoC está explicada en `integracion/README.md`.
 
 
-## 12. Coordinación e Impacto en otros módulos
+## 13. Coordinación e Impacto en otros módulos
 
 Al cambiar la arquitectura a un modelo Maestro-Esclavo (SIO), nuestro módulo interactúa de forma diferente con el resto del sistema. A continuación, detallamos cómo podríamos afectar a los demás grupos de desarrollo y el plan de mitigación para cada caso:
 
-### 12.1 Equipo de `software_juegos`
+### 13.1 Equipo de `software_juegos`
 *   **Dificultad:** En un diseño normal *Peer-to-Peer*, el código del juego sería exactamente igual en ambas FPGAs. Ahora, la lógica cambia: la consola maestro tiene que estar pidiendo datos (haciendo *polling*), mientras que el esclavo solo responde. Si les pasamos el hardware así en crudo, les vamos a complicar el ciclo de programación del juego.
 *   **Solución:** Les vamos a entregar una librería en C (`hwsio.c`, dentro de `libfemtorv` como el driver del PS/2) con funciones ya listas (`hw_sio_handshake()`, `hw_sio_cargar()`, `hw_sio_intercambio()`, `hw_sio_recibir()`). La idea es que ellos solo llamen a esas funciones en su ciclo principal y la librería se encargue por debajo de saber si la pantalla es maestro o esclavo (lo lee de `STATUS.MASTER`), entregándoles los datos ya listos para usar.
 
-### 12.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
+### 13.2 Equipos de periféricos (`nes_controller.v`, `ps2_keyboard.v`, `ps2_mouse`)
 *   **Dificultad:** Nuestro módulo SIO es el puente que manda los botones presionados o las posiciones del mouse al otro jugador. Si el grupo de NES o teclado decide cambiar el orden de los datos (por ejemplo, que el botón "A" ya no es el bit 0 sino el bit 2), la consola rival va a interpretar comandos erróneos y arruinará la partida.
 *   **Solución:** Vamos a definir un "Contrato de Datos" estricto. Acordaremos un mapa de bits fijo e inamovible para el Byte 3 y Byte 4 de nuestra trama. Nuestro módulo SIO no va a procesar qué botón se oprimió, solo tomará el registro en crudo que ellos nos pasen desde su hardware y lo mandaremos al otro lado de forma transparente.
 
-### 12.3 Equipos visuales (`Display-Driver`, `MAX7219-`)
+### 13.3 Equipos visuales (`Display-Driver`, `MAX7219-`)
 *   **Dificultad:** El protocolo SIO detiene al procesador mientras genera los 32 pulsos de reloj del intercambio. Si esta pequeña pausa ocurre justo en el momento en que la FPGA está dibujando la pantalla o la matriz LED, se pueden generar parpadeos (*flickering*) o cortes en la imagen (*tearing*).
 *   **Solución:** Coordinaremos con ellos y con los de software para que la función de actualizar el multijugador se llame exclusivamente durante el *Vertical Blanking* (VBLANK). Este es el milisegundo exacto en el que la pantalla termina de dibujar un cuadro y el sistema está inactivo, evitando así cualquier interrupción visual.
 
-### 12.4 Equipo de `UART` y otros protocolos (`I2C_Master`, `spi_flash_ctrl`)
+### 13.4 Equipo de `UART` y otros protocolos (`I2C_Master`, `spi_flash_ctrl`)
 *   **Dificultad:** Todos los módulos de comunicación necesitan conectar cables físicos a los pines de expansión de la FPGA. Si no nos hablamos, podríamos terminar asignando los mismos pines en el archivo de restricciones (`.cst`) para el TX del UART o el I2C, y para el reloj `SC` de nuestro SIO, causando un cortocircuito lógico.
 *   **Solución:** Al abandonar nosotros el protocolo UART y usar SIO, ya liberamos carga en el bus y evitamos duplicar módulos. Para solucionar el tema físico, crearemos un documento compartido del "Pinout" general del proyecto para reservar oficialmente nuestros 3 pines físicos (`SC`, `SI`, `SO`) y asegurar que ningún otro grupo los intente usar.
-### FMS
 
+## 14. Implementación en una sola FPGA
 
+La arquitectura definitiva del sistema multijugador de KUBIX utiliza una única FPGA y un procesador FemtoRV32, encargado de gestionar dos nodos SIO internos, configurados como maestro (P1) y esclavo (P2).
 
-## 13. Pendientes técnicos
+El módulo [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v) integra ambos nodos, conservando la comunicación síncrona **Full-Duplex** y el intercambio de tramas de **32 bits**, sin requerir conexiones físicas entre diferentes FPGA.
 
-* Revisar los requerimientos del juego final para ver si nos alcanzan 8 bits por coordenada, o si toca ajustar el tamaño de la trama.
-* Escribir el código en Verilog para el divisor de reloj en el Maestro, tomando el reloj base de la tarjeta para sacar una señal `SC` estable (por ejemplo, a unos 100 kHz).
-* Diseñar la máquina de estados del Shift Register para que cuadre exactamente con las subidas y bajadas del reloj.
-* Armar el `while(1)` en el firmware de el Maestro para que haga el *polling* de el Esclavo en cada ciclo del juego.
-* Hacer un *Testbench* en GTKWave conectando un Maestro y un Esclavo simulados. Hay que verificar que los 32 ciclos de reloj se cumplan perfecto y la línea quede estable antes de probarlo físicamente en las placas.
+### 14.1 Arquitectura del sistema
 
+```mermaid
+flowchart TD
+    subgraph FPGA["FPGA ÚNICA"]
+        CPU["FemtoRV32"]
+        BUS["Bus MMIO / CSR"]
+        CPU <--> BUS
+
+        subgraph SIO["perip_sio_par.v"]
+            DEC["Selector de banco - addr[4]"]
+            M["Maestro P1<br/>perip_sio"]
+            E["Esclavo P2<br/>perip_sio"]
+
+            DEC <--> M
+            DEC <--> E
+
+            M -->|SC| E
+            M -->|m2e| E
+            E -->|e2m| M
+        end
+
+        BUS <--> DEC
+        CLK["clk / reset"] --> M
+        CLK --> E
+    end
+
+    style M fill:#d8e5f5,color:#000
+    style E fill:#cce5dc,color:#000
+```
+
+Ambos nodos comparten el reloj y reset del sistema. El maestro genera `SC`, mientras que las señales `m2e` y `e2m` permiten el intercambio bidireccional de datos.
+
+| Parámetro | Especificación |
+|---|---|
+| FPGA | 1 |
+| Procesador | FemtoRV32 |
+| Nodos SIO | Maestro y esclavo |
+| Longitud de trama | 32 bits |
+| Frecuencia SC | 100 kHz |
+| Tiempo nominal por trama | 320 µs |
+| Interfaz | MMIO / CSR |
+
+### 14.2 Funcionamiento e interfaz MMIO
+
+El procesador controla ambos nodos mediante bancos independientes de registros, seleccionados por el bit `addr[4]`.
+
+```mermaid
+sequenceDiagram
+    participant CPU as FemtoRV32
+    participant M as Maestro P1
+    participant E as Esclavo P2
+
+    CPU->>M: Cargar TX_DATA
+    CPU->>E: Cargar TX_DATA
+    CPU->>M: START
+
+    loop 32 ciclos de SC
+        M->>E: Transmisión m2e
+        E->>M: Transmisión e2m
+    end
+
+    Note over M,E: Validación y COMMIT
+
+    CPU->>M: Consultar STATUS y leer RX_DATA
+    CPU->>E: Consultar STATUS y leer RX_DATA
+    CPU->>M: ACK_RX
+    CPU->>E: ACK_RX
+```
+
+| Registro | P1 - Maestro | P2 - Esclavo |
+|---|---|---|
+| CTRL | `0x004A0000` | `0x004A0010` |
+| STATUS | `0x004A0004` | `0x004A0014` |
+| TX_DATA | `0x004A0008` | `0x004A0018` |
+| RX_DATA | `0x004A000C` | `0x004A001C` |
+
+> [!IMPORTANT]
+> La dirección base corresponde al SoC de prueba. Su asignación definitiva debe coordinarse con el integrador de KUBIX debido al conflicto identificado con MAX7219.
+
+### 14.3 Archivos de implementación
+
+La arquitectura reutiliza los módulos RTL existentes y el firmware desarrollado en C.
+
+| Archivo | Función |
+|---|---|
+| [`perip_sio_par.v`](cores/sio/rtl/perip_sio_par.v) | Interconexión de los nodos SIO. |
+| [`perip_sio.v`](cores/sio/rtl/perip_sio.v) | Interfaz MMIO de cada nodo. |
+| [`SOC.v`](integracion/una_fpga/SOC.v) | Integración con FemtoRV32. |
+| [`hwsio_par.c`](cores/sio/firmware/hwsio_par.c) | Driver de comunicación. |
+| [`test_sio_par.c`](cores/sio/firmware/test_sio_par.c) | Firmware de prueba. |
+| [`bench_sio_par.v`](integracion/una_fpga/bench_sio_par.v) | Banco de simulación del SoC. |
+
+### 14.4 Simulación y resultados
+
+La simulación verifica el funcionamiento conjunto del procesador, el firmware y los dos nodos SIO.
+- [Implementación en una sola FPGA](integracion/una_fpga)
 
 ---
-## 14. Propuesta de distribución de tareas
 
-Se propone distribuir el desarrollo entre los cuatro integrantes a partir del datapath y de la máquina de estados acordados. Cada responsable implementará su parte en Verilog, documentará las señales utilizadas y verificará su funcionamiento mediante testbenches.
-
-| Integrante | Responsabilidad | Entregables |
-|---|---|---|
-| **Isaías Gallardo** | **Transmisión y conteo de bits.** Implementar la carga paralela de TX, el desplazamiento, la salida serial SO y el contador que identifica el último bit de la transferencia. | `sio_tx.v`, `sio_count.v` y sus testbenches. Verificar carga, reset, habilitaciones, orden MSB primero, transmisión del primer y último bit y activación de `LAST` al completar los 32 bits. |
-| **Julián Gómez** | **Recepción y validación.** Implementar la recepción serial, el almacenamiento de la trama aceptada y las comparaciones de cabecera y comando. Gestionar `RX_PENDING`, `ACK_RX` y `OVERRUN`. | `sio_rx.v` y su testbench. Verificar tramas válidas e inválidas, conservación del resultado anterior y recepción de datos mientras existe una trama pendiente de lectura. |
-| **Dania Pérez** | **Unidad de control.** Traducir a Verilog las FSM del maestro y del esclavo, conservando los estados, las transiciones y las señales del diseño acordado. | `sio_ctrl.v` y su testbench. Verificar la secuencia de estados, las habilitaciones del datapath y el tratamiento de errores y tiempos de espera. |
-| **Cristian Rojas** | **Temporización y sincronización.** Implementar la generación de SC en el maestro, la sincronización de entradas y la detección de flancos en el esclavo. Coordinar la conexión de los bloques. | `sio_timing.v`, su testbench y la interconexión `sio_top.v`. Verificar los eventos `F_DOWN` y `F_UP`, el reposo alto de SC y las señales `GAP_OK` y `TIMEOUT`. |
 
 ### Acuerdos de implementación
 
@@ -445,6 +549,21 @@ Las pruebas conjuntas incluirán:
 
 Las formas de onda se revisarán en GTKWave y los testbenches incluirán comprobaciones automáticas. Finalmente, el grupo realizará la síntesis para revisar recursos, advertencias y temporización.
 
-### Evidencias de la contribución individual
+## Referencias
 
-Cada integrante mantendrá identificables sus aportes mediante commits, archivos Verilog, testbenches y resultados de simulación. En la sustentación explicará la relación entre sus bloques, las señales de control y las pruebas realizadas.
+| Recurso | Uso en el proyecto |
+| --- | --- |
+| [Repositorio docente — digital_UN](https://github.com/cicamargoba/digital_UN) | Material y plataforma de la asignatura. |
+| [Material del curso enlazado por KUBIX — digital_UN/2026_1](https://github.com/cicamargoba/digital_UN/tree/main/2026_1) | Referencia del repositorio de la organización al curso de Electrónica Digital I. |
+| [Organización KUBIX2026](https://github.com/KUBIX2026) | Arquitectura compartida y repositorios de los equipos. |
+| [Repositorio general KUBIX](https://github.com/KUBIX2026/KUBIX) | Integración de los periféricos al SoC. |
+| [Protocolo SIO del equipo](Protocolo.md) | Desarrollo conceptual y contrato de comunicación. |
+| [Integración al SoC FemtoRV](integracion/README.md) | Registros, firmware, dependencias y procedimientos de integración. |
+
+## Autores
+
+Proyecto desarrollado por el equipo de **Multijugador de Red — KUBIX**, en el marco de la asignatura Electrónica Digital I.
+- Cristian Rojas
+- Julián Gómez
+- Isaías Gallardo
+- Dania Pérez

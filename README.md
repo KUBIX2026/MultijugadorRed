@@ -297,6 +297,8 @@ La máquina de estados funcional está conformada por **siete etapas**, encargad
 
 ## 10. DATAPATH
 <img width="216" height="271" alt="imagen" src="https://github.com/user-attachments/assets/fac1a771-8abb-46da-888a-89479ebc3ba0" />
+La ruta de datos se obtiene identificando los elementos de hardware que ejecutan las operaciones del algoritmo:  TX y RX, y contador
+Se utiliza una correspondencia entre el diagrama de flujo, la máquina de estados y la ruta de datos, facilitando la identificación de las operaciones y su relación con los elementos de hardware.
 
 
 ## 11. Módulos RTL en Verilog

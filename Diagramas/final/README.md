@@ -29,9 +29,7 @@ El maestro genera la señal de reloj `SC`, sincronizando el intercambio simultá
 ## 3. Diagrama de Flujo Algorítmico (32 bits)
 <!-- Responsable: Julián Gómez -->
 ![Flujo 32 bits](./03_flujo_32bits.png)
-
-*Descripción pendiente: (Explicar la secuencia de carga, desplazamiento en flanco de bajada, muestreo en flanco de subida, conteo de 32 bits y validación).*
-
+* *Descripción:* Flujo algorítmico completo de una transferencia full-duplex de 32 bits (0xAA | CMD | DATO1 | DATO2), mostrando la inicialización, el desplazamiento de 32 ciclos y la validación final (FRAME_OK) antes de hacer COMMIT en sio_rx.v.
 ---
 
 ## 4. Máquina de Estados Finitos (FSM Unificada)

@@ -33,37 +33,23 @@ El maestro genera la señal de reloj `SC`, sincronizando el intercambio simultá
 ---
 
 ## 4. Máquina de Estados Finitos (FSM Unificada)
-<!-- Responsable: Julián Gómez -->
-![FSM 32 bits](./04_fsm_unificada_32bits.png.)
+<!-- Responsable: Dania Pérez -->
+![FSM 32 bits](../Maquina_estados.png)
 
-*Descripción pendiente: (Explicar los 7 estados: CARGAR, ENVIAR, RECIBIR, VALIDAR, GUARDAR, ERROR y FINISH).*
+**Descripción:** La máquina de estados unificada resume el comportamiento funcional del protocolo mediante los estados **CARGAR**, **ENVIAR**, **RECIBIR**, **VALIDAR**, **GUARDAR**, **ERROR** y **FINISH**. Esta representación permite identificar la secuencia de control necesaria para coordinar la transmisión, recepción y validación de la trama de 32 bits.
 
 ---
 
 ## 5. Ruta de Datos (Datapath)
 <!-- Responsable: Isaías Gallardo -->
-![Datapath SIO](./05_datapath_32bits.png)
+![Datapath SIO](https://github.com/user-attachments/assets/fac1a771-8abb-46da-888a-89479ebc3ba0)
 
-*Descripción pendiente: (Explicar los registros de desplazamiento TX y RX, contador de bits, comparador, validador de cabecera 0xAA/comando y registro de salida).*
-
----
-
-## 6. Cartas ASM de Control (Maestro y Esclavo)
-<!-- Responsable: Dania Pérez -->
-
-### 6.1 ASM Maestro (`sio_ctrl` — Modo Maestro)
-![ASM Maestro](./06_asm_maestro.png)
-
-*Descripción pendiente: (Explicar estados M_LOAD, M_SHIFT, M_CHECK, M_ACCEPT, M_ERROR y señales de control hacia el datapath).*
-
-### 6.2 ASM Esclavo (`sio_ctrl` — Modo Esclavo)
-![ASM Esclavo](./07_asm_esclavo.png)
-
-*Descripción pendiente: (Explicar sincronización inicial S_SYNC con T_GAP, S_READY, S_SHIFT, vigilancia de TIMEOUT y validación).*
+**Descripción:** El Datapath del protocolo SIO está conformado por el registro de transmisión (`TX`), el registro de recepción (`RX`), el contador de bits, el comparador de fin de trama, el validador de cabecera/comando y el registro de salida. Estos bloques permiten cargar, desplazar, recibir, verificar y almacenar la trama de 32 bits intercambiada entre maestro y esclavo.
 
 ---
 
-## 7. Subflujos de Transmisión, Recepción y Validación
+
+## 6. Subflujos de Transmisión, Recepción y Validación
 <!-- Responsable: Cristian Rojas -->
 ![Flujos TX RX y Validación](./10_flujo_tx_rx_verificacion.jpg)
 
@@ -74,15 +60,8 @@ El maestro genera la señal de reloj `SC`, sincronizando el intercambio simultá
 
 ---
 
-## 8. Evolución del Diseño (Versiones Anteriores)
-<!-- Responsable: Isaías Gallardo -->
+### 7 Versión anterior (4 tramas consecutivas de 8 bits)
 
-### 8.1 Primera versión (Tramas de 8 bits)
-![Evolución V1 8 bits](./09_evolucion_v1_8bits.png)
+![Evolución 4 tramas](../10_evolucion_4tramas.png)
 
-*Descripción pendiente: (Explicar por qué se migró de tramas de 8 bits a una trama unificada de 32 bits).*
-
-### 8.2 Versión intermedia (4 tramas consecutivas de 8 bits)
-![Evolución 4 tramas](./10_evolucion_4tramas.png)
-
-*Descripción pendiente: (Explicar cómo se agruparon 4 bytes antes de consolidar el registro continuo de 32 bits).*
+**Descripción:** El diagrama presenta la evolución del protocolo SIO mediante un flujo de transmisión y recepción de 8 bits, un controlador encargado de agrupar cuatro bytes consecutivos y su correspondiente máquina de estados. La señal `DONE` indica la finalización de cada byte, mientras que `DONE_TRAMA` señala que se ha completado la transferencia de los 32 bits.

@@ -65,9 +65,12 @@ El maestro genera la señal de reloj `SC`, sincronizando el intercambio simultá
 
 ## 7. Subflujos de Transmisión, Recepción y Validación
 <!-- Responsable: Cristian Rojas -->
-![Flujos TX RX y Validación](./08_flujo_tx_rx_validacion.png)
+![Flujos TX RX y Validación](./10_flujo_tx_rx_verificacion.jpg)
 
-*Descripción pendiente: (Explicar el manejo de overrun/rx_pending en recepción y la verificación de cabecera 0xAA y comandos válidos).*
+* **Descripción:** Operación paralela de los subbloques controlada por las señales de temporización de `sio_timing.v` (divisor de `SC` a 100 kHz, sincronizador de doble flip-flop y filtro digital antirrebote):
+  * **Subflujo TX:** Mantiene `SO` estable salvo en `LD_TX` (carga) o `TX_STEP` (desplazamiento en flanco de bajada `F_DOWN`).
+  * **Subflujo RX:** Muestrea `SI` sincronizado en cada `RX_STEP` (flanco de subida `F_UP`), actualiza `RX_PENDING` al recibir una trama válida y activa `OVERRUN` si llega una nueva trama antes de que el CPU ejecute `ACK_RX` (conservando siempre la más reciente).
+  * **Validación:** Verifica por posición los bits `[31:24] == 0xAA` y `[23:16]` dentro de los comandos válidos (`0x01`, `0x02`, `0x03`, `0xF0`, `0xF1`), evitando falsos positivos cuando un dato toma el valor `0xAA`.
 
 ---
 
